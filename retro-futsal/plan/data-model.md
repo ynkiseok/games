@@ -14,6 +14,7 @@
 | `PS` / `PS2` | 83 / 138 | 페널티 마크 6m / 제2 마크 10m |
 | `CC` | 41 | 센터서클 반경 (3m) |
 | `FART_CD` | 2 | 방구 재사용 대기(초) (2026-12-03 9 → 2) |
+| `FART_R` | back 52, front 20 | 방구 범위(px): 뒤·옆 / 정면. 그 사이 각도는 선형으로 줄어듦 (FR-ACT-04) |
 | `CAM_ZOOM` | 2 | 카메라 확대 배율. 화면에 보이는 월드 = 320×180 (FR-HUD-15) |
 | `PLAYER_SCALE` | 1 | 선수 스프라이트 월드 배율 (줌 2배와 합쳐 화면에선 2배, FR-HUD-12 유지) |
 | `SEP_R` | 10 | 선수끼리 겹치지 않게 밀어내는 거리(px) |
@@ -42,8 +43,10 @@ member     = { id, nick, char, team, host: bool }                         // 대
 | 방장→참가자 | `welcome` / `deny` | 내 id / 거절 이유(full, started) |
 | 방장→참가자 | `lobby` | room, members |
 | 방장→참가자 | `start` | cfg, roster(선수별 팀·역할·캐릭터·이름·조작자 id) |
-| 방장→참가자 | `s` | 스냅샷(30Hz): 선수 배열(숫자 축약), 공, 팀, state, clock, half, msg, shake, cheerT, clouds, restart 요약, 이벤트(효과음·알림) |
+| 방장→참가자 | `s` | 스냅샷(30Hz): 선수 배열(숫자 축약), 공, 팀, state, clock, half, msg, shake, cheerT, clouds, puddles(토 웅덩이 `{x,y,t}`), restart 요약, 이벤트(효과음·알림) |
 | 방장→참가자 | `over` | 경기 종료 → 결과 화면 |
+| 참가자→방장 | `chat` | `{m}` 채팅 내용 (FR-NET-10) |
+| 방장→참가자 | `chat` | `{id, nick, team, m}` 방장이 검사(길이·0.6초 간격)·닉네임을 붙여 모두에게 |
 
 ## 2-2. 캐릭터 `CHARS[]` (F08)
 | 필드 | 설명 |
@@ -95,6 +98,7 @@ member     = { id, nick, char, team, host: bool }                         // 대
 | lungeT, lungeCD, lungeHit | 태클 진행 시간, 쿨다운, 이번 태클에서 공을 건드렸는지 |
 | pickupCD | 공 다시 잡기 금지 시간 |
 | fartCD | 방구 쿨다운 |
+| gasHits, vomit, boost | 방구 맞은 횟수(3이면 토함), 토하는 남은 시간, 부스터 남은 시간 (FR-ACT-11/12) |
 | charging, charge | 슛 차지 중 여부, 누른 시간 |
 | gkHold, holdT, holdWait | GK가 손으로 들고 있음, 들고 있던 시간, 배급까지 대기 |
 | thinkT, plan | GK 계획 갱신 타이머, 현재 목표 |

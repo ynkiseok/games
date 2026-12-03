@@ -77,6 +77,11 @@
   .brow.me .nm{color:#ffe600}
   .bhint{text-align:center;color:#aab;font-size:.8em;margin-top:.4em}
   #resBoard{margin:.4em 0 .8em}
+  #chat{position:absolute;left:1.2%;bottom:3%;width:42%;pointer-events:none;font-size:max(.9em,12px)}
+  .cmsg{background:rgba(10,4,40,.62);padding:.1em .45em;margin-top:.15em;transition:opacity .6s;word-break:break-all;width:fit-content;max-width:100%}
+  .cmsg.old{opacity:0}
+  #chat.open .cmsg.old{opacity:1}
+  #chatIn{pointer-events:auto;width:100%;box-sizing:border-box;font-size:1.05em;margin-top:.3em;padding:.15em .4em}
   .codebox{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;justify-content:center;margin:.2em 0 .5em}
   .code{font-size:2em;letter-spacing:.25em;color:#ffe600;background:#000;padding:.05em .4em;border:3px solid #ff2e88}
   #inviteLink{width:100%;box-sizing:border-box;font-size:.8em;margin:.2em 0 .6em}
@@ -93,6 +98,7 @@
   <div id="tags"></div>
   <div id="toast" class="hidden"></div>
   <div id="board" class="hidden"></div>
+  <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" class="hidden" maxlength="60" autocomplete="off" placeholder="메시지 입력 · Enter 보내기 · Esc 닫기"></div>
 
   <div id="login" class="ov">
     <div class="panel wide">
@@ -199,11 +205,13 @@ const PS = 83;    // 페널티 마크(6m)
 const PS2 = 138;  // 제2 페널티 마크(10m)
 const CC = 41;    // 센터서클 반경(3m)
 const FART_CD = 2;         // 방구 재사용 대기(초) (FR-ACT-04)
+const FART_R = { back: 52, front: 20 };   // 방구 범위(px): 뒤·옆 / 바라보는 정면 (FR-ACT-04)
 const CAM_ZOOM = 2;       // 카메라 확대 배율 (FR-HUD-15) — 화면에 보이는 월드 320x180
 const TEX = 2;            // 경기장·관중 텍스처 해상도 배율 (FR-HUD-20)
 const PLAYER_SCALE = 1;   // 선수 스프라이트 월드 배율 (줌과 합쳐 화면 2배)
 const SEP_R = 10;         // 선수끼리 밀어내는 거리
 const SUPER = { fill: 1 / 40, steal: 0.2, speed: 520, wave: 14, waveHz: 3, time: 1.1 };  // 필살 게이지·필살 슛 (FR-ACT-09/10)
+const VOMIT = { hits: 3, time: 2.5, puddle: 5, r: 9, boost: 3, speed: 1.25 };   // 토하기·웅덩이 부스터 (FR-ACT-11/12)
 const PAL = {             // 경기장 색 (FR-HUD-13)
   crowdBg: '#2a1458',
   crowd: ['#ff2e88', '#00b4ff', '#ffe600', '#8338ec', '#00e676', '#ffffff', '#ff5b2e', '#4dd0ff', '#ffb000', '#c77dff'],
@@ -231,6 +239,7 @@ const BIT = { up: 1, down: 2, left: 4, right: 8, shoot: 16 };     // 누르고 �
 const NET_SNAP_MS = 33;                                            // 스냅샷 주기 (30Hz, NFR-07)
 const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';   // ADR-005
 const PEER_PREFIX = 'rfutsal-';
+const CHAT = { max: 60, keep: 8, show: 8000, gap: 600 };   // 채팅: 최대 글자, 보관 줄, 표시 ms, 같은 사람 최소 간격 ms (FR-NET-10/11)
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -359,6 +368,8 @@ const SFX = {
   catch_() { tone(220, 0.06, 'square', 0.1); noise(0.05, 0.15, 900); },
   blip()   { tone(880, 0.04, 'square', 0.06); },
   super_() { tone(200, 0.25, 'sawtooth', 0.12, 1600); tone(400, 0.25, 'square', 0.06, 2400, 0.04); noise(0.45, 0.4, 3000, 'lowpass', 0.18); tone(110, 0.4, 'square', 0.12, 40, 0.18); },
+  vomit()  { noise(0.6, 0.3, 350); tone(180, 0.5, 'sawtooth', 0.1, 70); tone(140, 0.3, 'square', 0.06, 60, 0.25); },
+  boost()  { tone(300, 0.25, 'square', 0.08, 1200); tone(600, 0.2, 'triangle', 0.06, 1800, 0.08); },
   whistle(n = 1) { for (let i = 0; i < n; i++) { tone(2600, 0.2, 'sine', 0.1, 2450, i * 0.28); tone(2900, 0.2, 'sine', 0.05, 2700, i * 0.28); } },
   goal() {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.1, null, i * 0.11));
@@ -388,6 +399,12 @@ const inHeld = (inp, a) => !!(inp.k & BIT[a]);
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Semicolon']);
 const typing = e => e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
 addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'chatIn') {   // 채팅 입력 중: 게임 키로 보내지 않음 (AC-NET-09)
+    if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 Enter 는 무시
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); chatSubmit(); }
+    else if (e.code === 'Escape') { e.preventDefault(); chatClose(); }
+    return;
+  }
   if (typing(e)) { if (e.code === 'Enter' && !ui.login.classList.contains('hidden')) enterLobby(); return; }
   if (PREVENT.has(e.code)) e.preventDefault();
   keys.add(e.code);
@@ -400,6 +417,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter' || e.code === 'NumpadEnter') {
     if (!ui.login.classList.contains('hidden')) enterLobby();
     else if (!ui.result.classList.contains('hidden')) $('againBtn').click();
+    else if ([ui.lobby, ui.room, ui.pause].every(o => o.classList.contains('hidden'))) { e.preventDefault(); chatOpen(); }
   }
 });
 addEventListener('keyup', e => { keys.delete(e.code); localInput.k = keyBits(); netSendInput(); });
@@ -428,6 +446,7 @@ function netSend(conn, m) { try { if (conn && conn.open) conn.send(m); } catch (
 function netBroadcast(m) { for (const c of net.conns.values()) netSend(c, m); }
 function netClose() {
   const pe = net.peer;
+  chatClose(); $('chatLog').innerHTML = '';
   Object.assign(net, { role: 'off', code: '', peer: null, conn: null, conns: new Map(), members: [], room: null, started: false, ev: [] });
   try { if (pe) pe.destroy(); } catch (e) {}
 }
@@ -445,11 +464,12 @@ function snap() {
   return { t: 's', st: state, ck: r1(clock), h: half, sh: r1(shake), ch: r1(cheerT), gv: goalVer,
     T: teams.map(t => [t.score, t.fouls, Math.round(t.power * 1000) / 1000, t.supers, t.side, t.humans, t.shots, t.foulsTotal]),
     P: players.map(p => [r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.fx), r2(p.fy), r2(p.stun), r2(p.knock), r2(p.gassed), r2(p.lungeT),
-      p.charging ? 1 : 0, r2(p.charge), r2(p.fartCD), p.goals, p.og, p.cid, p.gkHold ? 1 : 0]),
+      p.charging ? 1 : 0, r2(p.charge), r2(p.fartCD), p.goals, p.og, p.cid, p.gkHold ? 1 : 0, p.gasHits, r2(p.vomit), r2(p.boost)]),
     B: [r1(ball.x), r1(ball.y), r1(ball.vx), r1(ball.vy), ball.owner ? players.indexOf(ball.owner) : -1,
       S ? CHARS.findIndex(C => C.fire === S.fire) : -1, ball.inGoal ? 1 : 0],
     R: state === 'restart' && restart ? [restart.type, r2(restart.t)] : null,
     C: clouds.map(c => [r1(c.x), r1(c.y), r2(c.t)]),
+    U: puddles.map(u => [r1(u.x), r1(u.y), r2(u.t)]),
     M: msg ? [msg.text, msg.sub || '', msg.dur, msg.color || '', r2(msg.t)] : null,
     ev: net.ev };
 }
@@ -461,7 +481,7 @@ function applySnap(s) {
     const p = players[i]; if (!p) return;
     if (p.nx === undefined) { p.x = a[0]; p.y = a[1]; }
     [p.nx, p.ny, p.vx, p.vy, p.fx, p.fy, p.stun, p.knock, p.gassed, p.lungeT] = a;
-    p.charging = !!a[10]; p.charge = a[11]; p.fartCD = a[12]; p.goals = a[13]; p.og = a[14]; p.cid = a[15]; p.gkHold = !!a[16];
+    p.charging = !!a[10]; p.charge = a[11]; p.fartCD = a[12]; p.goals = a[13]; p.og = a[14]; p.cid = a[15]; p.gkHold = !!a[16]; p.gasHits = a[17] | 0; p.vomit = a[18] || 0; p.boost = a[19] || 0;
   });
   const b = s.B;
   if (ball.nx === undefined) { ball.x = b[0]; ball.y = b[1]; }
@@ -471,6 +491,7 @@ function applySnap(s) {
   ball.inGoal = !!b[6];
   restart = s.R ? { type: s.R[0], t: s.R[1] } : null;
   clouds = s.C.map(c => ({ x: c[0], y: c[1], t: c[2] }));
+  puddles = (s.U || []).map(u => ({ x: u[0], y: u[1], t: u[2] }));
   msg = s.M ? { text: s.M[0], sub: s.M[1], dur: s.M[2], color: s.M[3] || undefined, t: s.M[4] } : null;
   for (const e of s.ev) playEvent(e);
   net.snapAt = performance.now();
@@ -499,7 +520,12 @@ function clientTick(dt) {   // 참가자: 시뮬레이션 대신 스냅샷 보�
     const tx = o.nx + o.vx * ahead, ty = o.ny + o.vy * ahead;
     if (Math.abs(tx - o.x) + Math.abs(ty - o.y) > 60) { o.x = tx; o.y = ty; } else { o.x += (tx - o.x) * k; o.y += (ty - o.y) * k; }
   };
-  for (const p of players) { follow(p); p.anim += Math.hypot(p.vx, p.vy) * dt * 0.06; }
+  for (const p of players) {
+    follow(p); p.anim += Math.hypot(p.vx, p.vy) * dt * 0.06;
+    if (p.vomit > 0) p.vomit -= dt;
+    if (p.boost > 0) p.boost -= dt;
+    vomitFx(p);
+  }
   follow(ball); ball.rot += Math.hypot(ball.vx, ball.vy) * dt * 0.3;
   if (ball.special) for (let i = 0; i < 2; i++) particles.push({ x: ball.x + rnd(-2, 2), y: ball.y - 2 + rnd(-2, 2), vx: -ball.vx * 0.12 + rnd(-25, 25), vy: -ball.vy * 0.12 + rnd(-25, 25), life: 0.3, max: 0.3, c: ball.special.fire[(Math.random() * 4) | 0], s: 2 });
   updateCamera(dt);
@@ -509,7 +535,7 @@ function buildFromRoster(m) {   // 참가자: 방장이 보낸 선수 명단으�
   teams = [mkTeam(0), mkTeam(1)];
   players = m.roster.map(r => { const p = mkPlayer(teams[r[0]], r[1] ? 'gk' : 'fp', r[2]); p.ch = charById(r[3]); p.cid = r[4]; return p; });
   ball = { x: CX, y: CY, vx: 0, vy: 0, owner: null, lastTouch: null, lastKicker: null, inGoal: false, rot: 0, special: null };
-  particles = []; clouds = []; pending = null; msg = null; restart = null; state = 'dead'; toastT = 0;
+  particles = []; clouds = []; puddles = []; pending = null; msg = null; restart = null; state = 'dead'; toastT = 0;
   goalVer++; buildTags();
 }
 // ---- 방장 (FR-NET-02~04, FR-LOBBY-07)
@@ -559,6 +585,8 @@ function hostHandle(conn, m) {
     netLobby(); SFXui();
   } else if (m.t === 'team') {
     switchTeam(conn.mid);
+  } else if (m.t === 'chat') {
+    hostChat(conn.mid, m.m);
   } else if (m.t === 'in') {
     const mem = net.members.find(x => x.id === conn.mid);
     if (mem) { mem.input.k = m.k | 0; if (Array.isArray(m.c)) mem.input.c = [0, 1, 2, 3, 4].map(i => m.c[i] | 0); }
@@ -650,11 +678,48 @@ function clientHandle(m) {
   } else if (m.t === 'start') {
     buildFromRoster(m); net.started = true; net.lastIn = ''; net.snapAt = performance.now();
     hideOverlays(); audioInit(); blurUi(); SFX.whistle(1);
+  } else if (m.t === 'chat') {
+    chatAdd(m);
   } else if (m.t === 's') {
     if (net.started) applySnap(m);
   } else if (m.t === 'over') {
     net.started = false; state = 'over'; ui.pause.classList.add('hidden'); showResult();
   }
+}
+// ---- 인게임 채팅 (FR-NET-10/11): 참가자 → 방장(검사·닉네임) → 모두
+function chatOpen() {
+  if (net.role === 'off' || demo || state === 'over') return;
+  keys.clear(); localInput.k = 0; netSendInput();   // 입력창 여는 순간 선수 멈춤
+  const i = $('chatIn'); $('chat').classList.add('open'); i.classList.remove('hidden'); i.value = ''; i.focus();
+}
+function chatClose() {
+  const i = $('chatIn'); if (document.activeElement === i) i.blur();
+  i.classList.add('hidden'); $('chat').classList.remove('open');
+}
+function chatSubmit() {
+  const m = $('chatIn').value; chatClose();
+  if (!m.trim()) return;
+  if (net.role === 'host') hostChat(myId, m); else netSend(net.conn, { t: 'chat', m: String(m).slice(0, CHAT.max * 2) });
+}
+function hostChat(id, raw) {
+  if (net.role !== 'host') return;
+  const mem = net.members.find(x => x.id === id); if (!mem) return;
+  const now = performance.now(); if (mem.chatAt && now - mem.chatAt < CHAT.gap) return;
+  const m = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, CHAT.max); if (!m) return;
+  mem.chatAt = now;
+  const msg = { t: 'chat', id, nick: mem.nick, team: mem.team, m };
+  netBroadcast(msg); chatAdd(msg);
+}
+function chatAdd(c) {
+  if (!c || typeof c.m !== 'string') return;
+  const e = document.createElement('div'); e.className = 'cmsg'; e.dataset.at = performance.now();
+  const n = document.createElement('b'); n.textContent = String(c.nick || '?').slice(0, 8) + ': ';
+  n.style.color = c.id === myId ? '#ffe600' : (TEAMS[c.team] || {}).ui || '#fff';
+  const t = document.createElement('span'); t.textContent = c.m.slice(0, CHAT.max);   // 텍스트로만 (HTML 해석 안 함)
+  e.append(n, t);
+  const log = $('chatLog'); log.append(e);
+  while (log.children.length > CHAT.keep) log.firstChild.remove();
+  if (c.id !== myId) tone(1250, 0.05, 'square', 0.05);
 }
 function leaveRoom() { netClose(); myId = 0; ui.room.classList.add('hidden'); toMenu(); }
 
@@ -662,7 +727,7 @@ function leaveRoom() { netClose(); myId = 0; ui.room.classList.add('hidden'); to
 let teams = [], players = [], ball = null;
 let state = 'menu', prevState = null, restart = null, pending = null;
 let clock = 0, half = 1, firstKick = 0, msg = null, shake = 0, time = 0, cheerT = 0;
-let particles = [], clouds = [];
+let particles = [], clouds = [], puddles = [];   // puddles: 토 웅덩이 (FR-ACT-12)
 let cam = { x: CX, y: CY };   // 카메라 중심(월드 좌표)
 let goalVer = 0, toastT = 0;
 let controllers = [], myId = 0, nicks = {};   // 사람 조작자 (ADR-005). myId = 이 화면 사용자의 컨트롤러 id
@@ -701,10 +766,10 @@ function mkPlayer(t, role, idx) {
   return { team: t, role, idx, x: 0, y: 0, vx: 0, vy: 0, tvx: 0, tvy: 0, fx: 1, fy: 0,
     stun: 0, knock: 0, gassed: 0, lungeT: 0, lungeCD: 0, lungeHit: false, pickupCD: 0, fartCD: 0,
     charging: false, charge: 0, gkHold: false, holdT: 0, holdWait: 1, thinkT: 0, plan: null, anim: Math.random() * 4,
-    ctl: null, cid: -1, goals: 0, og: 0 };
+    ctl: null, cid: -1, goals: 0, og: 0, gasHits: 0, vomit: 0, boost: 0 };
 }
 function setPos(p, x, y) {
-  p.x = x; p.y = y; p.vx = p.vy = p.tvx = p.tvy = 0; p.stun = 0; p.knock = 0; p.lungeT = 0;
+  p.x = x; p.y = y; p.vx = p.vy = p.tvx = p.tvy = 0; p.stun = 0; p.knock = 0; p.lungeT = 0; p.vomit = 0;
   p.gkHold = false; p.charging = false; p.fx = dirOf(p.team); p.fy = 0;
 }
 
@@ -732,7 +797,7 @@ function newMatch(c, isDemo, ctrls) {   // ctrls: 사람 컨트롤러 목록 (�
   for (const p of players) p.ch = p.ctl ? charById(p.ctl.char) : pool.pop() || CHARS[(Math.random() * 10) | 0];
   ball = { x: CX, y: CY, vx: 0, vy: 0, owner: null, lastTouch: null, lastKicker: null, inGoal: false, rot: 0, special: null };
   half = 1; clock = c.half; firstKick = Math.random() < 0.5 ? 0 : 1;
-  particles = []; clouds = []; pending = null; msg = null; cheerT = 0;
+  particles = []; clouds = []; puddles = []; pending = null; msg = null; cheerT = 0;
   goalVer++; buildTags();
   startKickoff(teams[firstKick]);
   cam.x = ball.x; cam.y = ball.y; updateCamera(1);
@@ -775,7 +840,7 @@ function startRestart(type, t, bx, by, taker) {
   else if (type === 'goalclear') { fx = dirOf(t); fy = 0; }
   else { fx = oppGX(t) - bx; fy = CY - by; }
   const l = Math.hypot(fx, fy) || 1;
-  taker.stun = 0; taker.knock = 0; taker.vx = taker.vy = 0;
+  taker.stun = 0; taker.knock = 0; taker.vomit = 0; taker.vx = taker.vy = 0;
   taker.fx = fx / l; taker.fy = fy / l;
   ball.owner = taker;
   if (type === 'goalclear') { taker.gkHold = true; taker.holdT = 0; taker.holdWait = rnd(0.7, 1.2); }
@@ -895,19 +960,49 @@ function lunge(p) {
   if (state !== 'play' || p.lungeCD > 0 || p.stun > 0 || ball.owner === p) return;
   p.lungeT = 0.24; p.lungeCD = 0.9; p.lungeHit = false; SFX.tackle();
 }
+function fartHits(p, q) {   // 방구 범위: 뒤·옆은 FART_R.back, 앞으로 갈수록 좁아져 정면은 FART_R.front
+  const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+  const along = d > 0 ? (dx * p.fx + dy * p.fy) / d : 0;   // 1 = 정면, 0 = 옆, -1 = 뒤
+  const r = along > 0 ? FART_R.back - (FART_R.back - FART_R.front) * along : FART_R.back;
+  return d <= r;
+}
 function fart(p) {
   if (state !== 'play' || p.fartCD > 0 || p.stun > 0) return;
   p.fartCD = FART_CD;
   clouds.push({ x: p.x - p.fx * 6, y: p.y - p.fy * 6 - 4, t: 0 });
   SFX.fart(); shake = Math.max(shake, 2);
   for (const q of players) {
-    if (q.team === p.team || dist(q, p) > 52) continue;
+    if (q.team === p.team || !fartHits(p, q)) continue;
     q.stun = Math.max(q.stun, 1.8); q.gassed = 1.8; q.lungeT = 0; q.charging = false;
     if (ball.owner === q) {
       ball.owner = null; q.gkHold = false; q.pickupCD = 1.8;
       ball.vx = rnd(-40, 40); ball.vy = rnd(-40, 40);
     }
+    if (++q.gasHits >= VOMIT.hits) startVomit(q);   // 3번 맞으면 토함 (FR-ACT-11)
   }
+}
+function startVomit(q) {
+  q.gasHits = 0; q.vomit = VOMIT.time; q.stun = Math.max(q.stun, VOMIT.time); q.gassed = VOMIT.time;
+  q.lungeT = 0; q.charging = false;
+  if (ball.owner === q) { ball.owner = null; q.gkHold = false; q.pickupCD = VOMIT.time; ball.vx = rnd(-40, 40); ball.vy = rnd(-40, 40); }
+  puddles.push({ x: clamp(q.x + q.fx * 8, F.x0, F.x1), y: clamp(q.y + 2, F.y0, F.y1), t: 0 });
+  SFX.vomit();
+}
+function puddleCheck() {   // 웅덩이 밟으면 부스터 (FR-ACT-12)
+  for (const p of players) {
+    if (p.stun > 0) continue;
+    for (const u of puddles) {
+      if (Math.hypot(p.x - u.x, (p.y - u.y) * 1.6) > VOMIT.r) continue;
+      if (p.boost <= 0) { SFX.boost(); burst(p.x, p.y - 8, '#ffffff', 6); }
+      p.boost = VOMIT.boost; break;
+    }
+  }
+}
+function vomitFx(p) {   // 토 줄기 / 엉덩이 부스터 불꽃 파티클 (FR-FX-08). 방장·혼자는 step, 참가자는 clientTick 에서
+  if (p.vomit > 0 && Math.random() < 0.7)
+    particles.push({ x: p.x + p.fx * 4, y: p.y - 11, vx: p.fx * 35 + rnd(-10, 10), vy: rnd(-15, 5), life: 0.35, max: 0.35, c: ['#b5d334', '#d8e85a', '#8fae2a'][(Math.random() * 3) | 0], s: 1, g: 140 });
+  if (p.boost > 0 && Math.random() < 0.8)
+    particles.push({ x: p.x - p.fx * 5, y: p.y - 6, vx: -p.vx * 0.4 + rnd(-15, 15), vy: -p.vy * 0.4 + rnd(-15, 15), life: 0.25, max: 0.25, c: ['#fff3b0', '#ffe600', '#ff9f1c', '#00e5ff'][(Math.random() * 4) | 0], s: 2 });
 }
 function moveCtl(ctl, p) {   // 컨트롤러를 다른 필드 선수로 옮김
   if (!ctl.player || p.ctl) return;
@@ -1013,7 +1108,7 @@ function aiField(p, dt) {
     if (state === 'play') {
       if (dG < D.shootRange && (dG < 95 || Math.random() < dt * 1.6)) { aiShoot(p); return; }
       if (near && nd < 28 && Math.random() < dt * 3.5) { const m = bestPass(p); if (m) { passTo(p, m); return; } }
-      if (near && nd < 30 && p.fartCD <= 0 && Math.random() < dt * D.fart) fart(p);
+      if (near && fartHits(p, near) && p.fartCD <= 0 && Math.random() < dt * D.fart) fart(p);
       if (Math.random() < dt * 0.5) { const m = bestPass(p); if (m && m.role === 'fp' && (m.x - p.x) * dir > 30) { passTo(p, m); return; } }
     }
     tx = p.x + dir * 60; ty = p.y + (CY - p.y) * 0.35;
@@ -1036,7 +1131,7 @@ function aiField(p, dt) {
             p.fx = bx / bl; p.fy = by / bl; lunge(p);
           }
         }
-        if (d < 32 && p.fartCD <= 0 && Math.random() < dt * D.fart * 0.6) fart(p);
+        if (d < 32 && (!o || fartHits(p, o)) && p.fartCD <= 0 && Math.random() < dt * D.fart * 0.6) fart(p);
       }
     } else {
       const mk = opps.find(q => q.role === 'fp' && q !== o);
@@ -1125,6 +1220,9 @@ function face(p, dx, dy, dt, rate) {
 function movePlayer(p, dt) {
   p.pickupCD = Math.max(0, p.pickupCD - dt); p.lungeCD -= dt; p.fartCD = Math.max(0, p.fartCD - dt);
   if (p.gassed > 0) p.gassed -= dt;
+  if (p.vomit > 0) p.vomit -= dt;
+  if (p.boost > 0) p.boost -= dt;
+  vomitFx(p);
   if (p.knock > 0) p.knock -= dt;
   if (p.stun > 0) { p.stun -= dt; p.tvx = p.tvy = 0; }
   if (p.lungeT > 0) {
@@ -1134,7 +1232,8 @@ function movePlayer(p, dt) {
     if (Math.random() < 0.6) particles.push({ x: p.x, y: p.y, vx: rnd(-20, 20), vy: rnd(-20, 5), life: 0.3, max: 0.3, c: '#cde6c0', s: 1 });
   } else {
     const k = Math.min(1, dt * 12);
-    p.vx += (p.tvx - p.vx) * k; p.vy += (p.tvy - p.vy) * k;
+    const bs = p.boost > 0 ? VOMIT.speed : 1;   // 부스터 +25% (FR-ACT-12)
+    p.vx += (p.tvx * bs - p.vx) * k; p.vy += (p.tvy * bs - p.vy) * k;
     if (p.role === 'gk' && ball.owner !== p && p.stun <= 0) face(p, ball.x - p.x, ball.y - p.y, dt, 10);
     else if (p.stun <= 0) { const sp = Math.hypot(p.vx, p.vy); if (sp > 12) face(p, p.vx, p.vy, dt, 16); }
   }
@@ -1347,6 +1446,8 @@ function updateFx(dt) {
   particles = particles.filter(q => q.life > 0);
   for (const c of clouds) c.t += dt;
   clouds = clouds.filter(c => c.t < 1.5);
+  for (const u of puddles) u.t += dt;
+  puddles = puddles.filter(u => u.t < VOMIT.puddle);
 }
 
 // ============================================================ 메인 스텝
@@ -1367,6 +1468,7 @@ function step(dt) {
   }
   for (const p of players) movePlayer(p, dt);
   separate();
+  puddleCheck();
   if (state === 'restart') restartUpdate(dt);
   updateBall(dt);
   if (state === 'play') {
@@ -1509,11 +1611,28 @@ function drawPlayer(p) {   // 캐릭터 몸통(미리 그린 11x11) + 하체(팀
     ctx.fillStyle = kit; ctx.fillRect(-2, -5 + bob, 5, 2);
     ctx.drawImage(body, -5, -16 + bob);
   }
-  if (p.stun > 0 && p.lungeT <= 0) {   // 기절 별
+  if (p.stun > 0 && p.lungeT <= 0 && !(p.vomit > 0)) {   // 기절 별
     for (let i = 0; i < 3; i++) {
       const a = time * 7 + i * 2.09;
       ctx.fillStyle = gas ? '#9d4' : '#ff4';
       ctx.fillRect(Math.round(Math.cos(a) * 6), Math.round(-19 + Math.sin(a) * 2), 1, 1);
+    }
+  }
+  if (p.boost > 0 && p.knock <= 0 && p.lungeT <= 0) {   // 부스터: 반짝임 + 엉덩이 불꽃 (FR-FX-08)
+    if (Math.floor(time * 14) % 2 === 0) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
+      ctx.drawImage(body, -5, -16); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = time * 5 + i * 2.09, r = 8 + Math.sin(time * 9 + i) * 1.5;
+      ctx.fillStyle = `hsl(${(time * 500 + i * 120) % 360},100%,75%)`;
+      const sx = Math.round(Math.cos(a) * r), sy = Math.round(-9 + Math.sin(a) * r * 0.7);
+      ctx.fillRect(sx, sy - 1, 1, 3); ctx.fillRect(sx - 1, sy, 3, 1);
+    }
+    const bd = left ? 1 : -1, len = 3 + Math.floor(time * 30) % 3;
+    for (let i = 0; i < len; i++) {
+      ctx.fillStyle = i === 0 ? '#ffffff' : i < 2 ? '#ffe600' : i < 4 ? '#ff9f1c' : '#ff3b1f';
+      ctx.fillRect(bd * (4 + i), -8 + (i > 2 ? 1 : 0), 1, i > 2 ? 1 : 2);
     }
   }
   ctx.restore();
@@ -1598,6 +1717,15 @@ function render() {
   ctx.drawImage(crowdC[cheerT > 0 ? (Math.floor(time * 10) % 2) : 0], 0, 0, W, H);
   ctx.drawImage(fieldC, 0, 0, W, H);
   adTexts();
+  for (const u of puddles) {   // 토 웅덩이 (FR-FX-08)
+    const g = Math.min(1, u.t / 0.3), a = clamp(VOMIT.puddle - u.t, 0, 1);
+    ctx.globalAlpha = 0.9 * a;
+    ctx.fillStyle = '#8fae2a'; ctx.beginPath(); ctx.ellipse(u.x, u.y, 10 * g, 4.2 * g, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c8dc48'; ctx.beginPath(); ctx.ellipse(u.x - 1, u.y - 0.5, 6.5 * g, 2.6 * g, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ecd76a';
+    for (const [dx, dy] of [[-5, -1], [3, 1], [6, -1], [-2, 2], [1, -2]]) ctx.fillRect(Math.round(u.x + dx * g), Math.round(u.y + dy * g), 1, 1);
+    ctx.globalAlpha = 1;
+  }
   // y정렬 그리기
   const ents = players.slice().sort((a, b) => a.y - b.y);
   let ballDrawn = false;
@@ -1613,6 +1741,11 @@ function render() {
   drawClouds();
   for (const q of particles) { ctx.globalAlpha = clamp(q.life / q.max, 0, 1); ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s); }
   ctx.globalAlpha = 1;
+  for (const p of players) {   // 토하기 표시 / 방구 맞은 횟수 (FR-ACT-11)
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (p.vomit > 0) txtO('OOEEK~', x, y - 30 - (VOMIT.time - p.vomit) * 4, 1, '#cf6', 'c');
+    else for (let i = 0; i < p.gasHits; i++) { ctx.fillStyle = '#000'; ctx.fillRect(x + 6, y - 17 + i * 4, 3, 3); ctx.fillStyle = '#9d4'; ctx.fillRect(x + 6.5, y - 16.5 + i * 4, 2, 2); }
+  }
   // 사람 선수 표시: 차지 게이지(모두), 내 선수 화살표 (FR-HUD-06)
   for (const p of players) {
     if (p.cid < 0 || demo) continue;
@@ -1708,6 +1841,11 @@ function renderDom() {   // 렌더 전용: 게임 상태는 읽기만 한다
   const show = keys.has('Tab') && !demo && state !== 'over' && ui.lobby.classList.contains('hidden') && ui.room.classList.contains('hidden');
   if (show && (boardShownVer !== goalVer || net.role === 'client')) { board.innerHTML = boardHTML() + '<div class="bhint">Tab 을 떼면 닫혀요</div>'; boardShownVer = goalVer; }
   board.classList.toggle('hidden', !show);
+  const chatOn = net.role !== 'off' && !demo && ui.lobby.classList.contains('hidden') && ui.room.classList.contains('hidden');
+  $('chat').classList.toggle('hidden', !chatOn);
+  if (!chatOn && document.activeElement === $('chatIn')) chatClose();
+  const nowMs = performance.now();
+  for (const e of $('chatLog').children) e.classList.toggle('old', nowMs - e.dataset.at > CHAT.show);
 }
 
 // ============================================================ 루프
@@ -1811,7 +1949,7 @@ function refreshLobby() {
     <div style="color:#7df9ff">🌐 <b>온라인</b>: 각자 자기 컴퓨터에서 접속해요. 내 선수 머리 위에 <b>ME</b> 화살표, 다른 사람 선수는 흰 이름표 + 🎮(득점판). 같은 팀 사람은 각자 자기 선수를 조작해요.</div>
     <div style="color:#ffe600">★ <b>필살 슛</b>: 스코어보드 아래 <b>SUPER</b> 게이지는 시간이 지나거나 태클로 공을 뺏으면 차요. 가득 차면 슛 키를 끝까지(0.7초 이상) 눌렀다 떼세요. 막는 선수는 넘어지고 골키퍼도 못 잡아요.</div>
     <div style="color:#bdf47a">💨 <b>방구</b>: 주변 상대를 1.8초 기절시키고 공을 떨어뜨려요. 한 번 쓰면 <b>2초</b> 쿨타임(GAS 게이지). 반칙 아님.</div>
-    <div>⚽ 슛은 길게 누를수록 강해요 · 방향키를 누른 채 슛/패스하면 그 방향으로 · <kbd>Tab</kbd> 득점판 · <kbd>Esc</kbd> 메뉴(혼자 연습은 일시정지) · <kbd>M</kbd> 사운드</div>
+    <div>⚽ 슛은 길게 누를수록 강해요 · 방향키를 누른 채 슛/패스하면 그 방향으로 · <kbd>Tab</kbd> 득점판 · <kbd>Enter</kbd> 채팅(온라인) · <kbd>Esc</kbd> 메뉴(혼자 연습은 일시정지) · <kbd>M</kbd> 사운드</div>
     <div class="rules">룰: 터치라인 아웃 → 킥인 · 골라인 아웃 → 골클리어런스/코너킥 · 세트피스는 4초 안에 · 페널티 에어리어 안 반칙 → PK · 팀 누적 파울 6개부터 10m 프리킥 · 공 없이 몸 먼저 태클 = 반칙</div>`;
 }
 function renderRecent() {
