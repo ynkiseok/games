@@ -1,0 +1,107 @@
+# data-model.md — 데이터 모델
+
+> **역할:** 게임 안의 객체(Team, Player, Ball, Restart)와 설정 상수를 정의. 필드를 추가/변경하면 이 문서부터 고친다.
+
+## 1. 좌표계와 경기장 상수
+- 내부 해상도 640×360, 단위 px, 약 **13.8px = 1m** (40m×20m 코트)
+
+| 상수 | 값 | 의미 |
+|---|---|---|
+| `F` | x0 44, x1 596, y0 72, y1 340 | 터치라인/골라인 |
+| `CX, CY` | 320, 206 | 센터 마크 |
+| `GH` / `GD` | 28 / 14 | 골대 반폭(약 4m 폭, 게임성 위해 확대) / 골 깊이 |
+| `PR` | 83 | 페널티 에어리어 반경 (6m) |
+| `PS` / `PS2` | 83 / 138 | 페널티 마크 6m / 제2 마크 10m |
+| `CC` | 41 | 센터서클 반경 (3m) |
+| `FART_CD` | 2 | 방구 재사용 대기(초) (2026-12-03 9 → 2) |
+| `CAM_ZOOM` | 2 | 카메라 확대 배율. 화면에 보이는 월드 = 320×180 (FR-HUD-15) |
+| `PLAYER_SCALE` | 1 | 선수 스프라이트 월드 배율 (줌 2배와 합쳐 화면에선 2배, FR-HUD-12 유지) |
+| `SEP_R` | 10 | 선수끼리 겹치지 않게 밀어내는 거리(px) |
+| `SUPER` | fill 1/40, steal 0.2, speed 520, wave 46, waveHz 9, time 1.1 | 필살 게이지 충전(/s, 태클 탈취 보너스)·필살 슛 속도·흔들림 폭·주기·지속(초) (FR-ACT-09/10) |
+| `PAL` | 색 객체 | 경기장·관중석·광고판 색 (FR-HUD-13) |
+
+## 2. 설정 `cfg` (= 방 설정)
+```js
+{ mode: 2|3, c0: 'human', c1: 'human'|'cpu', half: 60|120|180|300, diff: 'easy'|'normal'|'hard',
+  char0: 캐릭터 id /*1P*/, char1: 캐릭터 id|null /*2P*/ }
+```
+
+## 2-1. 프로필 / 방 (F09, ADR-004)
+```js
+profile = { nick: '최대 8자', char: 'golem' }            // localStorage 'rf.profile'
+room    = { id, name, mode, opp: 'cpu'|'2p', char1, half, diff, preset: bool }  // 만든 방은 localStorage 'rf.rooms'
+```
+
+## 2-2. 캐릭터 `CHARS[]` (F08)
+| 필드 | 설명 |
+|---|---|
+| id | 영문 id (`golem`, `dasan`, `hanjeong`, `peony`, `bulgogi`, `ninja`, `mudfish`, `ghost`, `chef`, `scarecrow`) |
+| name, desc | 한글 이름, 한 줄 소개 (HTML 화면에서만 사용) |
+| pal | 픽셀맵 글자 → 색 |
+| map | 11줄 × 11글자 문자열. `.` = 투명 |
+| fire | 필살 슛 꼬리 색 4개 |
+| img / imgL | 미리 그린 몸통 캔버스(오른쪽 / 좌우반전) |
+
+## 3. 난이도 `DIFFS[diff]`
+| 키 | 의미 | easy | normal | hard |
+|---|---|---|---|---|
+| speed | 필드 이동 속도(px/s) | 74 | 85 | 94 |
+| shootRange | 슈팅 시도 거리 | 150 | 180 | 210 |
+| err | 슈팅 조준 오차(px) | 16 | 10 | 6 |
+| tackle | 태클 시도 빈도(/s) | 2.2 | 3.8 | 5.5 |
+| fart | 방구 빈도(/s) (쿨타임 2초 적용하며 하향) | 0.15 | 0.25 | 0.4 |
+| gkSpeed / gkDive | GK 이동 / 다이빙 속도 | 72/125 | 82/152 | 90/175 |
+| gkReact | GK 반응 주기(s) | 0.26 | 0.16 | 0.10 |
+| gkCatch | GK가 잡을 수 있는 최대 공 속도 | 340 | 390 | 420 |
+
+※ 사람 선수 속도 96 (드리블 88). 사람 팀의 GK·AI 동료는 항상 normal.
+
+## 4. Team
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| id, name | 0/1, 'BLUE'/'RED' | |
+| shirt, shirt2, shorts, hair, gk, ui | 색상 문자열 | 유니폼·UI 색 |
+| side | 0/1 | 0 = 왼쪽 골 수비(오른쪽 공격). 하프타임에 반전 |
+| ctrl | 'human'/'cpu' | |
+| scheme | 키 매핑 객체 / null | `SCH.p1`, `SCH.p2`, `SCH.solo` |
+| label | '1P'/'2P'/'' | |
+| active | Player | 현재 조작 선수 |
+| score, fouls, foulsTotal, shots | number | fouls는 반별 누적 |
+| power | 0~1 | 필살(SUPER) 게이지. 1이면 필살 슛 가능 |
+| supers | number | 필살 슛 사용 횟수(검증·통계용) |
+
+## 5. Player
+| 필드 | 설명 |
+|---|---|
+| team, role('gk'/'fp'), idx | 소속, 역할, 팀 내 번호 |
+| ch | 캐릭터 (`CHARS` 원소) |
+| name, me | 이름표 이름, 사용자 본인 선수 여부 |
+| goals, og | 득점, 자책골 (FR-HUD-18) |
+| x, y, vx, vy | 위치(발 기준), 속도 |
+| tvx, tvy | 이번 스텝 목표 속도 (조작/AI가 설정) |
+| fx, fy | 바라보는 방향 단위벡터 |
+| stun, knock, gassed | 기절 남은 시간, 넘어짐 표시, 방구 맞음 표시 |
+| lungeT, lungeCD, lungeHit | 태클 진행 시간, 쿨다운, 이번 태클에서 공을 건드렸는지 |
+| pickupCD | 공 다시 잡기 금지 시간 |
+| fartCD | 방구 쿨다운 |
+| charging, charge | 슛 차지 중 여부, 누른 시간 |
+| gkHold, holdT, holdWait | GK가 손으로 들고 있음, 들고 있던 시간, 배급까지 대기 |
+| thinkT, plan | GK 계획 갱신 타이머, 현재 목표 |
+| anim | 달리기 애니메이션 위상 |
+
+## 6. Ball
+| 필드 | 설명 |
+|---|---|
+| x, y, vx, vy | 위치, 속도 (높이 없음) |
+| owner | 소유 Player / null |
+| lastTouch | 마지막으로 건드린 Team (아웃 판정) |
+| lastKicker | 마지막으로 찬 Player (블록 예외) |
+| inGoal | 득점 후 골망 안 |
+| rot | 회전 표시용 |
+| special | 필살 슛 진행 정보 `{t, nx, ny, team, hit:Set}` / null. `t` 경과, `(nx,ny)` 흔들림 방향(진행 방향의 수직), `hit` 이미 쓰러뜨린 선수 |
+
+## 7. Restart
+```js
+{ type: 'kickoff'|'kickin'|'corner'|'goalclear'|'free'|'penalty',
+  team, taker, t /*경과*/, x, y /*공 위치*/, aiWait /*CPU 키커 대기*/ }
+```
