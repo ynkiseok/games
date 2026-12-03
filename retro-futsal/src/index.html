@@ -101,7 +101,7 @@
   <div id="login" class="ov">
     <div class="panel wide">
       <h1>RETRO FUTSAL</h1>
-      <div class="sub">레 트 로 &nbsp;풋 살</div>
+      <div class="sub">레 트 로 &nbsp;풋 살 <span class="ver mut"></span></div>
       <label class="lbl" for="nick">닉네임</label>
       <input id="nick" maxlength="8" placeholder="최대 8자" autocomplete="off">
       <div class="lbl">캐릭터 선택</div>
@@ -115,7 +115,7 @@
   <div id="lobby" class="ov hidden">
     <div class="panel wide">
       <div class="prof"><canvas id="profCv" width="11" height="16"></canvas>
-        <div><b id="profNick"></b><div id="profChar" class="mut"></div></div>
+        <div><b id="profNick"></b><div id="profChar" class="mut"></div></div><span class="ver mut"></span>
         <button id="changeBtn">캐릭터 변경</button></div>
       <div class="tabs" role="tablist">
         <button id="tabCreate" class="tab on" role="tab">방 만들기</button>
@@ -235,6 +235,7 @@ const ACTS = ['shoot', 'pass', 'tackle', 'fart', 'swap'];          // 누른 횟
 const BIT = { up: 1, down: 2, left: 4, right: 8, shoot: 16 };     // 누르고 있는 키
 const NET_SNAP_MS = 33;                                            // 스냅샷 주기 (30Hz, NFR-07)
 const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';   // ADR-005
+const VERSION = '2026.12.03 오픈방2';                        // 화면에 표시 (예전 버전이 캐시에 남았는지 확인용)
 const PEER_PREFIX = 'rfutsal-';
 const ROOM_SLOTS = 12;                                      // 오픈 방 슬롯 수 (ADR-006)
 const slotId = n => PEER_PREFIX + 'open-' + n;
@@ -646,10 +647,12 @@ function scanRooms() {
   loadPeer().then(() => {
     const peer = new Peer({ debug: 0 }), found = {}, settled = new Set(), conns = [];
     scanning = peer;
-    let tmo = 0, err = '';
+    let tmo = 0, err = '', opened = false;
     const finish = () => {
       if (scanning !== peer) return;
       scanning = null; clearTimeout(tmo); $('refreshBtn').disabled = false;
+      // 시그널링 서버가 "없음"이라고 하지 않았는데 정보도 못 받은 슬롯 = 방은 있지만 P2P 연결이 안 되는 방 → 목록에는 보여준다
+      if (opened && !err) for (let n = 1; n <= ROOM_SLOTS; n++) if (!settled.has(n)) found[n] = { unknown: true };
       for (const c of conns) try { c.close(); } catch (x) {}
       try { peer.destroy(); } catch (x) {}
       renderRoomList(found); if (err) setErr('joinErr', err);
@@ -662,6 +665,7 @@ function scanRooms() {
       else { err = '방 목록을 불러오지 못했어요 (' + e.type + '). 인터넷 연결을 확인해 주세요.'; finish(); }
     });
     peer.on('open', () => {
+      opened = true;
       for (let n = 1; n <= ROOM_SLOTS; n++) {
         const c = peer.connect(slotId(n), { serialization: 'json', reliable: true });
         conns.push(c);
@@ -676,7 +680,14 @@ function renderRoomList(found) {   // 다른 사람이 보낸 문자열은 textC
   const ns = Object.keys(found).map(Number).sort((a, b) => a - b);
   if (!ns.length) { list.innerHTML = '<div class="mut">열린 방이 없어요. 방 만들기 탭에서 직접 열어 보세요!</div>'; return; }
   for (const n of ns) {
-    const r = found[n], mode = Number(r.mode) === 3 ? 3 : 2, half = Number(r.half) || 180;
+    const r = found[n];
+    if (r.unknown) {   // 방은 있는데 정보를 못 받음 (네트워크가 P2P 를 막는 경우)
+      const d = document.createElement('div'); d.className = 'room';
+      d.innerHTML = `<div><b>#${n} 방</b><span class="tag full">정보 없음</span><div class="mut">방은 열려 있지만 정보를 받지 못했어요 — 내 네트워크에서 연결이 안 될 수 있어요</div></div>`;
+      const go = document.createElement('button'); go.type = 'button'; go.textContent = '입장 시도'; go.onclick = () => joinRoom(n);
+      d.append(go); list.append(d); continue;
+    }
+    const mode = Number(r.mode) === 3 ? 3 : 2, half = Number(r.half) || 180;
     const count = Number(r.count) | 0, cap = Number(r.cap) | 0 || mode * 2 - 2, full = count >= cap, busy = !!r.started;
     const d = document.createElement('div'); d.className = 'room';
     const info = document.createElement('div');
@@ -2095,6 +2106,7 @@ $('againBtn').onclick = () => { if (net.role !== 'off') showRoom(); else startGa
 $('menuBtn').onclick = () => { if (net.role !== 'off') leaveRoom(); else toMenu(); };
 
 buildLogin();
+document.querySelectorAll('.ver').forEach(e => { e.textContent = 'v' + VERSION; });
 newMatch(DEMO_CFG, true);
 requestAnimationFrame(frame);
 window.__G = { get state() { return state; }, get teams() { return teams; }, get players() { return players; }, get ball() { return ball; }, get restart() { return restart; }, get clock() { return clock; } };

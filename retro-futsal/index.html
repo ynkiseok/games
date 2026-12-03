@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>RETRO FUTSAL</title>
-<meta http-equiv="refresh" content="0; url=src/index.html">
-<link rel="canonical" href="src/index.html">
+<meta http-equiv="Cache-Control" content="no-cache">
+<script>
+  // 항상 최신 게임을 연다: 매번 다른 주소(?t=)로 열어 브라우저에 남은 예전 버전을 쓰지 않게 함
+  location.replace('src/index.html?t=' + Date.now());
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=src/index.html"></noscript>
 </head>
 <body style="background:#0b0620;color:#fff;font-family:sans-serif">
 <p>게임으로 이동 중… 자동으로 넘어가지 않으면 <a href="src/index.html" style="color:#ffe600">여기</a>를 누르세요.</p>
