@@ -37,6 +37,8 @@ member     = { id, nick, char, team, host: bool }                         // 대
 ### 메시지 (PeerJS DataConnection, JSON)
 | 방향 | type | 내용 |
 |---|---|---|
+| 목록 조회→방장 | `info` | (내용 없음) 방 목록용. 답을 받으면 바로 연결을 끊음 (ADR-006) |
+| 방장→목록 조회 | `info` | name, host(방장 닉네임), mode, half, diff, count, cap, started |
 | 참가자→방장 | `hello` | nick, char |
 | 참가자→방장 | `team` | 원하는 팀 |
 | 참가자→방장 | `in` | k, c (입력 상태, 변할 때 + 10Hz) |
