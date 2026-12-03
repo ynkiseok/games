@@ -51,6 +51,8 @@
   .tab{flex:1;border-bottom:none;font-size:1.1em;padding:.45em}
   .tab.on{background:#ffe600;color:#111;border-color:#ffe600}
   .pane{padding:.6em 0 0}
+  .lanbox{border-left-color:#7dff6a;background:rgba(80,255,120,.10)}
+  .lanbox code{color:#ffe600;font-size:1.05em;user-select:all}
   .tip{background:rgba(0,180,255,.12);border-left:4px solid #00b4ff;padding:.45em .7em;margin:.6em 0;font-size:.88em;line-height:1.6;color:#dfe}
   .rooms{display:flex;flex-direction:column;gap:.4em}
   .room{display:flex;align-items:center;gap:.7em;background:rgba(0,0,0,.35);border:2px solid #3a2f7a;padding:.4em .6em}
@@ -117,6 +119,7 @@
       <div class="prof"><canvas id="profCv" width="11" height="16"></canvas>
         <div><b id="profNick"></b><div id="profChar" class="mut"></div></div><span class="ver mut"></span>
         <button id="changeBtn">캐릭터 변경</button></div>
+      <div id="netMode" class="tip lanbox"></div>
       <div class="tabs" role="tablist">
         <button id="tabCreate" class="tab on" role="tab">방 만들기</button>
         <button id="tabJoin" class="tab" role="tab">방 들어가기</button>
@@ -235,11 +238,12 @@ const ACTS = ['shoot', 'pass', 'tackle', 'fart', 'swap'];          // 누른 횟
 const BIT = { up: 1, down: 2, left: 4, right: 8, shoot: 16 };     // 누르고 있는 키
 const NET_SNAP_MS = 33;                                            // 스냅샷 주기 (30Hz, NFR-07)
 const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';   // ADR-005
-const VERSION = '2026.12.03 오픈방2';                        // 화면에 표시 (예전 버전이 캐시에 남았는지 확인용)
+const VERSION = '2026.12.03 LAN1';                          // 화면에 표시 (예전 버전이 캐시에 남았는지 확인용)
 const PEER_PREFIX = 'rfutsal-';
 const ROOM_SLOTS = 12;                                      // 오픈 방 슬롯 수 (ADR-006)
 const slotId = n => PEER_PREFIX + 'open-' + n;
 const SCAN_MS = 6000;                                       // 방 목록 조회 최대 대기
+const LAN_ZIP = 'https://github.com/ynkiseok/games/archive/refs/heads/main.zip';   // 같은 네트워크 모드 서버 받기 (ADR-007)
 const CHAT = { max: 60, keep: 8, show: 8000, gap: 600 };   // 채팅: 최대 글자, 보관 줄, 표시 ms, 같은 사람 최소 간격 ms (FR-NET-10/11)
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -429,9 +433,99 @@ const net = { role: 'off', code: '', peer: null, conn: null, conns: new Map(), m
   started: false, ev: [], lastSent: 0, snapAt: 0, inT: 0, lastIn: '' };
 const capOf = mode => mode === 2 ? 1 : 2;   // 팀당 사람 최대 (FR-MODE-01/02)
 const teamCount = ti => net.members.filter(m => m.team === ti).length;
+// ---- 같은 네트워크(LAN) 모드 (FR-NET-12, ADR-007): lan/ 서버에서 열렸으면 PeerJS 대신 WebSocket 중계를 쓴다
+let LAN = null;   // { urls: [...] } 이면 LAN 모드
+const lanCheck = (location.protocol === 'http:' || location.protocol === 'https:')
+  ? fetch('/lan.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.lan) LAN = { urls: Array.isArray(j.urls) ? j.urls.map(String) : [] }; }, () => {}).then(showNetMode)
+  : Promise.resolve().then(showNetMode);
+function mkEmitter(o) {
+  const hs = {};
+  o.on = (ev, f) => { (hs[ev] = hs[ev] || []).push(f); return o; };
+  o.emit = (ev, a) => { for (const f of (hs[ev] || []).slice()) try { f(a); } catch (e) { console.error(e); } };
+  return o;
+}
+const lanErr = (type, message) => Object.assign(new Error(message), { type });
+function LanConn(peer, to, cid) {
+  const c = mkEmitter({ peer: to, peerId: to, cid, open: false, _p: peer });
+  c.send = m => { if (c.open) peer._tx('msg|' + to + '|' + cid + '|' + JSON.stringify(m)); };
+  c.close = () => { if (!c.open && c._closed) return; if (c.open) peer._tx('close|' + to + '|' + cid); c._end(); };
+  c._end = () => { if (c._closed) return; c._closed = true; c.open = false; peer.conns.delete(cid); c.emit('close'); };
+  return c;
+}
+function LanPeer(id) {   // PeerJS Peer 와 같은 모양 (on/connect/destroy/reconnect/open/destroyed/id)
+  const pe = mkEmitter({ id: id || 'lan-' + Math.random().toString(36).slice(2, 10), open: false, destroyed: false, conns: new Map() });
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  pe._tx = t => { try { if (ws.readyState === 1) ws.send(t); } catch (e) {} };
+  ws.onopen = () => pe._tx('reg|' + pe.id);
+  ws.onmessage = e => {
+    const s = String(e.data), parts = s.split('|'), k = parts[0];
+    if (k === 'reg') { pe.open = true; pe.emit('open', pe.id); }
+    else if (k === 'err') {
+      if (parts[1] === 'peer-unavailable') {
+        const c = pe.conns.get(parts[3]); if (c) { c._closed = true; pe.conns.delete(parts[3]); }
+        pe.emit('error', lanErr('peer-unavailable', 'Could not connect to peer ' + parts[2]));
+      } else pe.emit('error', lanErr(parts[1] || 'server-error', parts[1] || 'error'));
+    } else if (k === 'conn') {   // 상대가 나에게 연결 → 바로 열림
+      const c = LanConn(pe, parts[1], parts[2]); pe.conns.set(c.cid, c);
+      pe.emit('connection', c); c.open = true; setTimeout(() => { if (c.open) c.emit('open'); }, 0);
+    } else if (k === 'open') {
+      const c = pe.conns.get(parts[2]); if (c && !c._closed) { c.open = true; c.emit('open'); }
+    } else if (k === 'msg') {
+      const c = pe.conns.get(parts[2]); if (!c || !c.open || c.peer !== parts[1]) return;
+      let m; try { m = JSON.parse(s.slice(k.length + parts[1].length + parts[2].length + 3)); } catch (x) { return; }
+      c.emit('data', m);
+    } else if (k === 'close') {
+      const c = pe.conns.get(parts[2]); if (c && c.peer === parts[1]) c._end();
+    } else if (k === 'gone') {
+      for (const c of [...pe.conns.values()]) if (c.peer === parts[1]) c._end();
+    }
+  };
+  ws.onclose = () => {
+    const was = pe.open; pe.open = false;
+    for (const c of [...pe.conns.values()]) c._end();
+    if (pe.destroyed) return;
+    pe.emit('error', lanErr(was ? 'server-disconnected' : 'network', 'LAN server'));
+    if (was) lanLost(pe);
+  };
+  pe.connect = (to, opt) => {
+    const c = LanConn(pe, String(to), Math.random().toString(36).slice(2, 12)); pe.conns.set(c.cid, c);
+    pe._tx('conn|' + c.peer + '|' + c.cid); return c;
+  };
+  pe.reconnect = () => {};
+  pe.destroy = () => {
+    if (pe.destroyed) return; pe.destroyed = true;
+    for (const c of [...pe.conns.values()]) c.close();
+    try { ws.close(); } catch (e) {}
+  };
+  return pe;
+}
+function lanLost(pe) {   // 서버 창이 닫힘 → 방에 있던 사람은 모두 메뉴로 (AC-NET-12)
+  if (net.peer !== pe || net.role === 'off') return;
+  netClose(); myId = 0; ui.room.classList.add('hidden'); toMenu();
+  setErr('createErr', '같은 네트워크 서버와 연결이 끊겼어요. 서버 창이 켜져 있는지 확인해 주세요.');
+}
+const makePeer = id => LAN ? LanPeer(id) : (id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 }));
+function showNetMode() {   // 메인 메뉴 위 안내: LAN 모드면 접속 주소, 아니면 서버 받는 법
+  const box = $('netMode'); if (!box) return;
+  box.innerHTML = '';
+  const b = document.createElement('b');
+  if (LAN) {
+    b.textContent = '같은 네트워크 모드';
+    box.append(b, document.createTextNode(' — 인터넷 없이 이 PC 의 서버로 연결돼요. 같은 와이파이·사내망 친구는 아래 주소로 들어오면 돼요: '));
+    for (const u of LAN.urls) { const c = document.createElement('code'); c.textContent = u; box.append(c, document.createTextNode(' ')); }
+    if (!LAN.urls.length) box.append(document.createTextNode('(서버 창에 나온 주소)'));
+  } else {
+    b.textContent = '회사·학교에서 연결이 안 되나요?';
+    box.append(b, document.createTextNode(' 한 명이 '));
+    const a = document.createElement('a'); a.href = LAN_ZIP; a.textContent = '게임 파일(zip)'; a.style.color = '#ffe600';
+    box.append(a, document.createTextNode(' 을 받아 압축을 풀고 retro-futsal\\lan\\start-lan-server.bat 을 실행한 뒤, 창에 나온 주소로 모두 접속하면 같은 네트워크에서 할 수 있어요.'));
+  }
+}
 let peerLib = null;
-function loadPeer() {   // 온라인 기능을 쓸 때만 지연 로드 (NFR-02)
-  if (window.Peer) return Promise.resolve();
+function loadPeer() {   // 온라인 기능을 쓸 때만 지연 로드 (NFR-02). LAN 모드면 불러오지 않음
+  return lanCheck.then(() => LAN || window.Peer ? undefined : loadPeerJs());
+}
+function loadPeerJs() {
   if (!peerLib) peerLib = new Promise((ok, no) => {
     const sc = document.createElement('script'); sc.src = PEERJS_URL; sc.crossOrigin = 'anonymous';
     sc.onload = ok; sc.onerror = () => { peerLib = null; no(new Error('peerjs')); };
@@ -543,7 +637,7 @@ function hostRoom() {
   const done = t => { $('createBtn').disabled = false; setErr('createErr', t); };
   loadPeer().then(() => {
     const tryOpen = n => {   // 1번 슬롯부터 빈 곳을 잡는다 (ADR-006)
-      const code = '#' + n, peer = new Peer(slotId(n), { debug: 0 });
+      const code = '#' + n, peer = makePeer(slotId(n));
       let opened = false;
       peer.on('open', () => {
         opened = true; netClose();
@@ -645,7 +739,7 @@ function scanRooms() {
   const list = $('roomList');
   list.innerHTML = '<div class="mut">열린 방을 찾는 중…</div>'; setErr('joinErr', ''); $('refreshBtn').disabled = true;
   loadPeer().then(() => {
-    const peer = new Peer({ debug: 0 }), found = {}, settled = new Set(), conns = [];
+    const peer = makePeer(), found = {}, settled = new Set(), conns = [];
     scanning = peer;
     let tmo = 0, err = '', opened = false;
     const finish = () => {
@@ -662,7 +756,7 @@ function scanRooms() {
     peer.on('error', e => {
       const m = /open-(\d+)/.exec(String(e.message || ''));
       if (e.type === 'peer-unavailable') { if (m) settle(+m[1]); }   // 빈 슬롯
-      else { err = '방 목록을 불러오지 못했어요 (' + e.type + '). 인터넷 연결을 확인해 주세요.'; finish(); }
+      else { err = '방 목록을 불러오지 못했어요 (' + e.type + '). ' + (LAN ? '서버 창이 켜져 있는지 확인해 주세요.' : '인터넷 연결을 확인해 주세요.'); finish(); }
     });
     peer.on('open', () => {
       opened = true;
@@ -709,7 +803,7 @@ function joinRoom(n) {
   const end = t => { joining = false; setErr('joinErr', t); };
   loadPeer().then(() => {
     netClose();
-    const peer = new Peer({ debug: 0 }); net.peer = peer;
+    const peer = makePeer(); net.peer = peer;
     let done = false, to = 0;
     const fail = t => {
       if (done) return; done = true; clearTimeout(to);

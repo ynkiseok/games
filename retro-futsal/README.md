@@ -77,4 +77,10 @@ src/index.html ──▶ tests/ (AC-xxx 검증)
 | 잘 동작하는지 어떻게 확인하지? | `tests/README.md` |
 
 ## 실행
-`src/index.html` 을 크롬/엣지에서 열기. 설치·빌드·서버 불필요.
+`src/index.html` 을 크롬/엣지에서 열기. 설치·빌드·서버 불필요. (인터넷 온라인 대전은 배포 주소에서)
+
+### 같은 네트워크(회사·학교)에서 같이 하기 — ADR-007
+1. 한 사람이 이 폴더를 PC 에 받는다 (GitHub → Code → Download ZIP 후 압축 풀기).
+2. Windows: `lan/start-lan-server.bat` 더블클릭 / Mac·Linux: `python3 lan/lan_server.py`
+3. 창에 나온 `http://192.168.x.x:8080` 주소를 같은 와이파이·사내망 사람들에게 알려 준다. (방화벽 허용 창이 뜨면 "허용")
+4. 모두 그 주소로 접속 → 방 만들기 / 방 들어가기. 서버 창은 끝날 때까지 켜 둔다.

@@ -50,6 +50,19 @@ member     = { id, nick, char, team, host: bool }                         // 대
 | 참가자→방장 | `chat` | `{m}` 채팅 내용 (FR-NET-10) |
 | 방장→참가자 | `chat` | `{id, nick, team, m}` 방장이 검사(길이·0.6초 간격)·닉네임을 붙여 모두에게 |
 
+### LAN 중계 프로토콜 (ADR-007, WebSocket `/ws`, 텍스트 `|` 구분)
+위 JSON 메시지는 LAN 모드에서 `msg` 의 마지막 칸에 그대로 실린다. `cid` 는 연결마다 여는 쪽이 만든 고유 문자열.
+
+| 보냄 | 서버 응답/전달 |
+|---|---|
+| `reg|id` | 나에게 `reg|id`, 이미 쓰이는 ID 면 `err|unavailable-id|id` |
+| `conn|to|cid` | `to` 에게 `conn|from|cid`, 나에게 `open|to|cid`. `to` 가 없으면 `err|peer-unavailable|to|cid` |
+| `msg|to|cid|json` | `to` 에게 `msg|from|cid|json` (없으면 무시) |
+| `close|to|cid` | `to` 에게 `close|from|cid` |
+| (웹소켓 끊김) | 모든 접속자에게 `gone|id` → 그 피어와의 연결은 모두 close |
+
+HTTP: `/`, `/index.html`, `/src/`, `/src/index.html` → 게임(`Cache-Control: no-store`), `/lan.json` → `{"lan":true,"urls":["http://IP:포트", ...]}`, 그 외 404.
+
 ## 2-2. 캐릭터 `CHARS[]` (F08)
 | 필드 | 설명 |
 |---|---|
