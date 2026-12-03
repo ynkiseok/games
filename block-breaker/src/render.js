@@ -2,16 +2,18 @@
 
 import { SCREEN, BALL, ITEM } from './config.js';
 import { LEVELS } from './levels.js';
+import { drawBackground } from './background.js';
 
 const COLORS = {
-  background: '#151a2b',
-  hud: '#0f1321',
+  hud: 'rgba(15, 19, 33, 0.85)',
   text: '#eef1fb',
   muted: '#9aa3c2',
   paddle: '#e8ecfa',
   ball: '#ffffff',
   crack: 'rgba(10, 12, 22, 0.75)',
-  overlay: 'rgba(11, 14, 23, 0.82)',
+  overlay: 'rgba(11, 14, 23, 0.55)',
+  outline: 'rgba(10, 12, 22, 0.85)',
+  snow: '#ffffff',
 };
 // 남은 타격 수에 따른 블록 색
 const BRICK_COLORS = { 1: '#4cc9a6', 2: '#f2b84b', 3: '#e8636f' };
@@ -74,6 +76,9 @@ function drawPlayfield(ctx, game) {
   for (const item of game.items) drawItem(ctx, item);
 
   const { x, y, width, height } = game.paddle;
+  ctx.strokeStyle = COLORS.outline;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, y, width, height);
   ctx.fillStyle = COLORS.paddle;
   ctx.fillRect(x, y, width, height);
 
@@ -81,6 +86,7 @@ function drawPlayfield(ctx, game) {
   for (const ball of game.balls) {
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fill();
   }
 }
@@ -90,19 +96,37 @@ function drawPanel(ctx, title, lines) {
   ctx.fillStyle = COLORS.overlay;
   ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
   const center = SCREEN.width / 2;
+  ctx.save();
+  ctx.shadowColor = '#000000';
+  ctx.shadowBlur = 8;
   text(ctx, title, center, 200, { size: 48, bold: true });
-  lines.forEach(([value, style], i) => text(ctx, value, center, 290 + i * 44, style));
+  lines.forEach(([value, style], i) => text(ctx, value, center, 290 + i * 44, { ...style, color: COLORS.text }));
+  ctx.restore();
 }
 
-export function render(ctx, game, highScore) {
-  ctx.fillStyle = COLORS.background;
-  ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
+function drawSnow(ctx, flakes) {
+  ctx.save();
+  ctx.fillStyle = COLORS.snow;
+  for (const flake of flakes) {
+    ctx.globalAlpha = flake.alpha;
+    ctx.beginPath();
+    ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// scene: { background: 배경 그림 또는 null, flakes: 눈송이 목록 }
+export function render(ctx, game, highScore, scene) {
+  drawBackground(ctx, scene.background);
+  drawSnow(ctx, scene.flakes); // 눈은 게임 요소보다 뒤에 그린다.
 
   if (game.status === 'title') {
     drawPanel(ctx, 'BLOCK BREAKER', [
       [`최고 점수 ${highScore}`, { size: 24 }],
       ['← → 또는 마우스: 패들 이동', { color: COLORS.muted }],
       ['Space 또는 클릭: 시작, 공 발사', { color: COLORS.muted }],
+      ['P 또는 Esc: 일시정지', { color: COLORS.muted }],
     ]);
     return;
   }
@@ -110,8 +134,14 @@ export function render(ctx, game, highScore) {
   drawPlayfield(ctx, game);
   drawHud(ctx, game, highScore);
 
-  if (game.status === 'ready') {
-    text(ctx, 'Space 또는 클릭으로 공 발사', SCREEN.width / 2, 420, { color: COLORS.muted });
+  if (game.paused) {
+    drawPanel(ctx, '일시정지', [['P, Esc, Space, 클릭: 계속', { color: COLORS.muted }]]);
+  } else if (game.status === 'ready') {
+    ctx.save();
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 6;
+    text(ctx, 'Space 또는 클릭으로 공 발사', SCREEN.width / 2, 420);
+    ctx.restore();
   } else if (game.status === 'levelClear') {
     drawPanel(ctx, `레벨 ${game.level + 1} 클리어`, [
       [`현재 점수 ${game.score}`, { size: 24 }],

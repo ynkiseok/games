@@ -39,6 +39,17 @@ export const ITEM = Object.freeze({
   size: 28,
 });
 
+export const SNOW = Object.freeze({
+  count: 90,
+  minRadius: 1,
+  maxRadius: 2.2,
+  minAlpha: 0.25,
+  maxAlpha: 0.55,
+  minSpeed: 20,
+  maxSpeed: 50,
+  sway: 10, // 좌우로 흔들리는 속도의 최댓값
+});
+
 export const LOOP = Object.freeze({ step: 1 / 120, maxFrameTime: 0.1 });
 
 export const STORAGE_KEY = 'blockBreaker.highScore';

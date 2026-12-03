@@ -13,6 +13,7 @@ export function createGame({ random = Math.random } = {}) {
   const game = { random };
   reset(game);
   game.status = 'title';
+  game.paused = false;
   return game;
 }
 
@@ -64,9 +65,21 @@ function clearLevel(game, events) {
   events.push('levelClear');
 }
 
-// Space 또는 클릭: 게임 시작, 공 발사, 다음 레벨, 다시 시작
+// 공 준비와 플레이 중에만 멈출 수 있다.
+export function pause(game) {
+  if (game.status === 'ready' || game.status === 'playing') game.paused = true;
+}
+
+export function togglePause(game) {
+  if (game.paused) game.paused = false;
+  else pause(game);
+}
+
+// Space 또는 클릭: 게임 시작, 공 발사, 다음 레벨, 다시 시작, 일시정지 해제
 export function confirm(game) {
-  if (game.status === 'title') {
+  if (game.paused) {
+    game.paused = false; // 이어하기만 하고 공은 발사하지 않는다.
+  } else if (game.status === 'title') {
     game.status = 'ready';
   } else if (game.status === 'ready') {
     launchBall(game);
@@ -113,6 +126,7 @@ function loseLife(game, events) {
 // input: { direction: -1 | 0 | 1, pointerX: 마우스가 움직였으면 그 위치, 아니면 null }
 export function update(game, dt, input = {}) {
   const events = [];
+  if (game.paused) return events;
 
   if (game.status === 'ready') {
     steerPaddle(game, dt, input);

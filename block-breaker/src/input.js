@@ -7,6 +7,7 @@ export function createInput({ target, canvas }) {
   const held = []; // 누르고 있는 방향키. 마지막에 누른 키가 우선한다.
   let pointerX = null;
   let confirms = 0;
+  let pauses = 0;
 
   const release = (code) => {
     const index = held.indexOf(code);
@@ -21,6 +22,9 @@ export function createInput({ target, canvas }) {
     } else if (event.code === 'Space') {
       event.preventDefault();
       if (!event.repeat) confirms += 1;
+    } else if (event.code === 'KeyP' || event.code === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) pauses += 1;
     }
   });
   target.addEventListener('keyup', (event) => release(event.code));
@@ -52,6 +56,12 @@ export function createInput({ target, canvas }) {
     takeConfirm() {
       if (confirms === 0) return false;
       confirms -= 1;
+      return true;
+    },
+    // 대기 중인 일시정지 입력(P, Esc)이 있으면 하나를 꺼낸다.
+    takePause() {
+      if (pauses === 0) return false;
+      pauses -= 1;
       return true;
     },
   };

@@ -8,13 +8,15 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
+  overflow: hidden;
   background: #0b0e17;
 }
 
 #game {
   display: block;
-  width: 800px;
-  height: 600px;
+  /* 4:3 비율로 창에 들어가는 가장 큰 크기 */
+  width: min(100vw, 133.3333vh);
+  height: min(100vh, 75vw);
   background: #151a2b;
   outline: 1px solid #39415f;
 }
