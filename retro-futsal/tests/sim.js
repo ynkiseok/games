@@ -4,7 +4,7 @@
   const prevMuted = muted; muted = true;
   const rows = [];
   for (const diff of ['easy', 'normal', 'hard']) for (const mode of [2, 3]) {
-    cfgActive = { mode, c0: 'cpu', c1: 'cpu', half: 180, diff };
+    cfgActive = { mode, half: 180, diff };
     newMatch(cfgActive, false);
     let i = 0, prev = null, stuck = 0, maxStuck = 0, nan = false;
     const restarts = {};

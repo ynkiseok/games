@@ -22,15 +22,28 @@
 
 ## 2. 설정 `cfg` (= 방 설정)
 ```js
-{ mode: 2|3, c0: 'human', c1: 'human'|'cpu', half: 60|120|180|300, diff: 'easy'|'normal'|'hard',
-  char0: 캐릭터 id /*1P*/, char1: 캐릭터 id|null /*2P*/ }
+{ mode: 2|3, half: 60|120|180|300, diff: 'easy'|'normal'|'hard' }   // diff = CPU 선수 난이도
 ```
 
-## 2-1. 프로필 / 방 (F09, ADR-004)
+## 2-1. 프로필 / 컨트롤러 / 네트워크 (F09, F10, ADR-005)
 ```js
-profile = { nick: '최대 8자', char: 'golem' }            // localStorage 'rf.profile'
-room    = { id, name, mode, opp: 'cpu'|'2p', char1, half, diff, preset: bool }  // 만든 방은 localStorage 'rf.rooms'
+profile    = { nick: '최대 8자', char: 'golem' }                       // localStorage 'rf.profile'
+controller = { id, nick, char, team: 0|1, input, player, local: bool }   // 선수 하나를 조작하는 사람
+input      = { k: 비트(1 위 2 아래 4 왼 8 오른 16 슛누름), c: [슛,패스,태클,방구,교체 누른 횟수], seen: [...] }
+net        = { role: 'off'|'host'|'client', code, peer, conns, members, myId, room:{name,mode,half,diff} }
+member     = { id, nick, char, team, host: bool }                         // 대기실 자리
 ```
+### 메시지 (PeerJS DataConnection, JSON)
+| 방향 | type | 내용 |
+|---|---|---|
+| 참가자→방장 | `hello` | nick, char |
+| 참가자→방장 | `team` | 원하는 팀 |
+| 참가자→방장 | `in` | k, c (입력 상태, 변할 때 + 10Hz) |
+| 방장→참가자 | `welcome` / `deny` | 내 id / 거절 이유(full, started) |
+| 방장→참가자 | `lobby` | room, members |
+| 방장→참가자 | `start` | cfg, roster(선수별 팀·역할·캐릭터·이름·조작자 id) |
+| 방장→참가자 | `s` | 스냅샷(30Hz): 선수 배열(숫자 축약), 공, 팀, state, clock, half, msg, shake, cheerT, clouds, restart 요약, 이벤트(효과음·알림) |
+| 방장→참가자 | `over` | 경기 종료 → 결과 화면 |
 
 ## 2-2. 캐릭터 `CHARS[]` (F08)
 | 필드 | 설명 |
@@ -54,7 +67,7 @@ room    = { id, name, mode, opp: 'cpu'|'2p', char1, half, diff, preset: bool }  
 | gkReact | GK 반응 주기(s) | 0.26 | 0.16 | 0.10 |
 | gkCatch | GK가 잡을 수 있는 최대 공 속도 | 340 | 390 | 420 |
 
-※ 사람 선수 속도 96 (드리블 88). 사람 팀의 GK·AI 동료는 항상 normal.
+※ 사람 선수 속도 96 (드리블 88). 사람이 있는 팀의 GK·AI 동료는 항상 normal, 사람이 없는 팀은 방 설정 난이도.
 
 ## 4. Team
 | 필드 | 타입 | 설명 |
@@ -63,9 +76,7 @@ room    = { id, name, mode, opp: 'cpu'|'2p', char1, half, diff, preset: bool }  
 | shirt, shirt2, shorts, hair, gk, ui | 색상 문자열 | 유니폼·UI 색 |
 | side | 0/1 | 0 = 왼쪽 골 수비(오른쪽 공격). 하프타임에 반전 |
 | ctrl | 'human'/'cpu' | |
-| scheme | 키 매핑 객체 / null | `SCH.p1`, `SCH.p2`, `SCH.solo` |
-| label | '1P'/'2P'/'' | |
-| active | Player | 현재 조작 선수 |
+| humans | number | 이 팀 사람 수 (HUD 표시용) |
 | score, fouls, foulsTotal, shots | number | fouls는 반별 누적 |
 | power | 0~1 | 필살(SUPER) 게이지. 1이면 필살 슛 가능 |
 | supers | number | 필살 슛 사용 횟수(검증·통계용) |
@@ -75,7 +86,7 @@ room    = { id, name, mode, opp: 'cpu'|'2p', char1, half, diff, preset: bool }  
 |---|---|
 | team, role('gk'/'fp'), idx | 소속, 역할, 팀 내 번호 |
 | ch | 캐릭터 (`CHARS` 원소) |
-| name, me | 이름표 이름, 사용자 본인 선수 여부 |
+| name, me, ctl | 이름표 이름, 이 화면 사용자 본인 선수 여부, 조작 컨트롤러(없으면 AI) |
 | goals, og | 득점, 자책골 (FR-HUD-18) |
 | x, y, vx, vy | 위치(발 기준), 속도 |
 | tvx, tvy | 이번 스텝 목표 속도 (조작/AI가 설정) |
