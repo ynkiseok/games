@@ -62,9 +62,9 @@
   .tag.mine{background:#ff2e88}
   .help h3{margin:.2em 0 .3em;color:#ffe600;font-size:1em}
   #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-  .tag2{position:absolute;transform:translate(-50%,0);white-space:nowrap;font-size:.62em;font-weight:bold;letter-spacing:.02em;
+  .tag2{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-size:1.05em;font-weight:bold;letter-spacing:.02em;
     text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000}
-  .tag2.me{color:#ffe600!important;font-size:.7em}
+  .tag2.me{color:#ffe600!important;font-size:1.2em}
   #toast{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:1.25em;font-weight:bold;padding:.25em .9em;
     background:rgba(10,4,40,.75);border:3px solid #fff;pointer-events:none;white-space:nowrap}
   #board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,40em);background:rgba(14,6,44,.86);
@@ -79,6 +79,8 @@
   .brow.me .nm{color:#ffe600}
   .bhint{text-align:center;color:#aab;font-size:.8em;margin-top:.4em}
   #resBoard{margin:.4em 0 .8em}
+  #keys{position:absolute;left:50%;bottom:1.6%;transform:translateX(-50%);display:flex;gap:.9em;white-space:nowrap;pointer-events:none;opacity:.55;font-size:max(.8em,11px);background:rgba(10,4,40,.45);padding:.2em .8em;border-radius:.3em}
+  #keys kbd{margin:0 .25em 0 0}
   #chat{position:absolute;left:1.2%;bottom:3%;width:42%;pointer-events:none;font-size:max(.9em,12px)}
   .cmsg{background:rgba(10,4,40,.62);padding:.1em .45em;margin-top:.15em;transition:opacity .6s;word-break:break-all;width:fit-content;max-width:100%}
   .cmsg.old{opacity:0}
@@ -98,6 +100,7 @@
   <div id="tags"></div>
   <div id="toast" class="hidden"></div>
   <div id="board" class="hidden"></div>
+  <div id="keys" class="hidden"><span><kbd>←↑↓→</kbd>이동</span><span><kbd>A</kbd>태클</span><span><kbd>S</kbd>패스</span><span><kbd>D</kbd>슛</span><span><kbd>Space</kbd>방구</span><span><kbd>Shift</kbd>교체</span><span><kbd>Tab</kbd>점수</span></div>
   <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" class="hidden" maxlength="60" autocomplete="off" placeholder="메시지 입력 · Enter 보내기 · Esc 닫기"></div>
 
   <div id="login" class="ov">
@@ -127,13 +130,13 @@
       <div id="paneCreate" class="pane">
         <div class="row"><span>방 이름</span><input id="roomName" maxlength="16"></div>
         <div class="row"><span>모드</span><div class="opts" data-k="mode">
-          <button data-v="2">2 : 2</button><button data-v="3">3 : 3</button></div></div>
+          <button data-v="2">2 : 2</button><button data-v="3">3 : 3</button><button data-v="4">4 : 4</button><button data-v="5">5 : 5</button><button data-v="6">6 : 6 <small>(필드 5명)</small></button></div></div>
         <div class="row"><span>전·후반 시간</span><div class="opts" data-k="half">
           <button data-v="60">1분</button><button data-v="120">2분</button><button data-v="180">3분</button><button data-v="300">5분</button></div></div>
         <div class="row"><span>CPU 난이도</span><div class="opts" data-k="diff">
           <button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div></div>
         <div class="tip"><b>온라인 방 만들기</b> — 코드 없이 바로 <b>오픈 방</b>이 열리고, 다른 사람들의 <b>방 들어가기</b> 목록에 나타나요. 누구나 들어올 수 있어요.
-          <b>2:2</b>는 팀당 사람 1명(최대 2명), <b>3:3</b>은 팀당 사람 2명(최대 4명)까지. 빈 자리와 골키퍼는 CPU가 맡아요.
+          팀당 사람은 <b>2:2</b>가 1명, <b>3:3</b>이 2명 … <b>6:6</b>이 5명(최대 10명)까지. 숫자는 골키퍼를 포함한 인원이라 <b>6:6</b>이 필드 5명+골키퍼예요. 빈 자리와 골키퍼는 CPU가 맡아요.
           대기실에서 모두 모이면 방장이 <b>경기 시작</b>을 눌러요. 동시에 열 수 있는 오픈 방은 최대 12개예요.<br><b>혼자 연습</b>은 인터넷 없이 CPU와 바로 경기해요.</div>
         <div class="two"><button id="createBtn" class="big">온라인 방 만들기</button><button id="soloBtn" class="big alt">혼자 연습 (CPU 상대)</button></div>
         <div id="createErr" class="err"></div>
@@ -157,7 +160,7 @@
       <div id="roomInfo" class="mut" style="text-align:center;margin-bottom:.5em"></div>
       <div id="roomTeams" class="bwrap"></div>
       <div id="roomHost">
-        <div class="row"><span>모드</span><div class="ropts opts" data-k="mode"><button data-v="2">2 : 2</button><button data-v="3">3 : 3</button></div></div>
+        <div class="row"><span>모드</span><div class="ropts opts" data-k="mode"><button data-v="2">2 : 2</button><button data-v="3">3 : 3</button><button data-v="4">4 : 4</button><button data-v="5">5 : 5</button><button data-v="6">6 : 6 <small>(필드 5명)</small></button></div></div>
         <div class="row"><span>전·후반 시간</span><div class="ropts opts" data-k="half"><button data-v="60">1분</button><button data-v="120">2분</button><button data-v="180">3분</button><button data-v="300">5분</button></div></div>
         <div class="row"><span>CPU 난이도</span><div class="ropts opts" data-k="diff"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div></div>
       </div>
@@ -196,14 +199,14 @@
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 const W = 640, H = 360;
-const F = { x0: 44, x1: 596, y0: 72, y1: 340 };   // 터치라인/골라인 (40m x 20m ≈ 13.8px/m)
-const CX = 320, CY = 206;
-const GH = 28;    // 골대 반폭
+const F = { x0: 150, x1: 489, y0: 108, y1: 273 };   // 터치라인/골라인 (최초 크기의 61%: 40m x 20m ≈ 8.5px/m)
+const CX = 320, CY = 190;
+const GH = 27;    // 골대 반폭
 const GD = 14;    // 골 깊이
-const PR = 83;    // 페널티 에어리어 반경(6m)
-const PS = 83;    // 페널티 마크(6m)
-const PS2 = 138;  // 제2 페널티 마크(10m)
-const CC = 41;    // 센터서클 반경(3m)
+const PR = 51;    // 페널티 에어리어 반경(6m)
+const PS = 51;    // 페널티 마크(6m)
+const PS2 = 86;  // 제2 페널티 마크(10m)
+const CC = 25;    // 센터서클 반경(3m)
 const FART_CD = 2;         // 방구 재사용 대기(초) (FR-ACT-04)
 const FART_R = { back: 52, front: 20 };   // 방구 범위(px): 뒤·옆 / 바라보는 정면 (FR-ACT-04)
 const CAM_ZOOM = 2;       // 카메라 확대 배율 (FR-HUD-15) — 화면에 보이는 월드 320x180
@@ -222,9 +225,9 @@ const PAL = {             // 경기장 색 (FR-HUD-13)
 };
 
 const DIFFS = {
-  easy:   { speed: 74, shootRange: 150, err: 16, tackle: 2.2, fart: 0.15, gkSpeed: 72, gkDive: 125, gkReact: 0.26, gkCatch: 340 },
-  normal: { speed: 85, shootRange: 180, err: 10, tackle: 3.8, fart: 0.25, gkSpeed: 82, gkDive: 152, gkReact: 0.16, gkCatch: 390 },
-  hard:   { speed: 94, shootRange: 210, err: 6,  tackle: 5.5, fart: 0.4,  gkSpeed: 90, gkDive: 175, gkReact: 0.10, gkCatch: 420 },
+  easy:   { speed: 74, shootRange: 92, err: 16, tackle: 2.2, fart: 0.15, gkSpeed: 72, gkDive: 125, gkReact: 0.26, gkCatch: 340 },
+  normal: { speed: 85, shootRange: 112, err: 10, tackle: 3.8, fart: 0.25, gkSpeed: 82, gkDive: 152, gkReact: 0.16, gkCatch: 390 },
+  hard:   { speed: 94, shootRange: 130, err: 6,  tackle: 5.5, fart: 0.4,  gkSpeed: 90, gkDive: 175, gkReact: 0.10, gkCatch: 420 },
 };
 const TEAMS = [
   { id: 0, name: 'BLUE', shirt: '#1e90ff', shirt2: '#0b4fb3', shorts: '#ffffff', hair: '#2b1a0e', gk: '#ffe600', ui: '#5cb8ff' },
@@ -234,6 +237,7 @@ const KEYMAP = {   // 모든 사람 동일 (F02). 온라인은 각자 자기 PC
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
   tackle: ['KeyA'], pass: ['KeyS'], shoot: ['KeyD'], fart: ['Space'], swap: ['ShiftLeft', 'ShiftRight'],
 };
+const MAX_MODE = 6;   // 최대 6:6 = 팀당 필드 5명 + 골키퍼 (FR-MODE-08)
 const ACTS = ['shoot', 'pass', 'tackle', 'fart', 'swap'];          // 누른 횟수를 세는 액션 (FR-NET-05)
 const BIT = { up: 1, down: 2, left: 4, right: 8, shoot: 16 };     // 누르고 있는 키
 const NET_SNAP_MS = 33;                                            // 스냅샷 주기 (30Hz, NFR-07)
@@ -431,7 +435,7 @@ addEventListener('blur', () => { keys.clear(); localInput.k = 0; netSendInput();
 // ============================================================ 네트워크 (F10 / ADR-005) — 방장 권한, 참가자는 입력만 보냄
 const net = { role: 'off', code: '', peer: null, conn: null, conns: new Map(), members: [], room: null, nextId: 1,
   started: false, ev: [], lastSent: 0, snapAt: 0, inT: 0, lastIn: '' };
-const capOf = mode => mode === 2 ? 1 : 2;   // 팀당 사람 최대 (FR-MODE-01/02)
+const capOf = mode => clamp(mode - 1, 1, 5);   // 팀당 사람 최대 = 필드 선수 수, 최대 5명 (FR-MODE-01/02/08)
 const teamCount = ti => net.members.filter(m => m.team === ti).length;
 // ---- 같은 네트워크(LAN) 모드 (FR-NET-12, ADR-007): lan/ 서버에서 열렸으면 PeerJS 대신 WebSocket 중계를 쓴다
 let LAN = null;   // { urls: [...] } 이면 LAN 모드
@@ -781,7 +785,7 @@ function renderRoomList(found) {   // 다른 사람이 보낸 문자열은 textC
       const go = document.createElement('button'); go.type = 'button'; go.textContent = '입장 시도'; go.onclick = () => joinRoom(n);
       d.append(go); list.append(d); continue;
     }
-    const mode = Number(r.mode) === 3 ? 3 : 2, half = Number(r.half) || 180;
+    const mode = clamp(Number(r.mode) | 0, 2, MAX_MODE) || 2, half = Number(r.half) || 180;
     const count = Number(r.count) | 0, cap = Number(r.cap) | 0 || mode * 2 - 2, full = count >= cap, busy = !!r.started;
     const d = document.createElement('div'); d.className = 'room';
     const info = document.createElement('div');
@@ -981,10 +985,12 @@ function placeKickoff(kt) {
   for (const t of teams) {
     const d = dirOf(t), f = fieldOf(t);
     setPos(gkOf(t), ownGX(t) + d * 8, CY);
-    if (t === kt) { if (f[1]) setPos(f[1], CX - d * 55, CY + 45); }
+    // 필드 선수 1번부터는 짝수/홀수로 위·아래, 두 명씩 한 줄씩 뒤로 (FR-MODE-08)
+    const line = (i, bx, by, gap) => { const k = (i - 1) >> 1; setPos(f[i], CX - d * (bx + gap * k), CY + (i % 2 ? 1 : -1) * (by + 30 * k)); };
+    if (t === kt) { for (let i = 1; i < f.length; i++) line(i, 34, 27, 24); }
     else {
-      setPos(f[0], CX - d * (CC + 14), CY - (f[1] ? 22 : 0));
-      if (f[1]) setPos(f[1], CX - d * 85, CY + 40);
+      setPos(f[0], CX - d * (CC + 11), CY - (f[1] ? 14 : 0));
+      for (let i = 1; i < f.length; i++) line(i, 53, i % 2 ? 24 : 27, 24);
     }
   }
 }
@@ -1015,7 +1021,7 @@ function startRestart(type, t, bx, by, taker) {
     let i = 0;
     for (const q of players) {
       if (q === taker || q === g) continue;
-      setPos(q, bx - dirOf(t) * (70 + (i >> 1) * 16), CY + ((i & 1) ? 1 : -1) * (26 + i * 8));
+      setPos(q, clamp(bx - dirOf(t) * (66 + (i >> 1) * 12), F.x0 + 4, F.x1 - 4), CY + ((i & 1) ? 1 : -1) * (14 + i * 6));
       i++;
     }
   }
@@ -1134,7 +1140,7 @@ function fart(p) {
   clouds.push({ x: p.x - p.fx * 6, y: p.y - p.fy * 6 - 4, t: 0 });
   SFX.fart(); shake = Math.max(shake, 2);
   for (const q of players) {
-    if (q.team === p.team || !fartHits(p, q)) continue;
+    if (q.team === p.team || q.role === 'gk' || !fartHits(p, q)) continue;   // 골키퍼는 방구에 안 걸림
     q.stun = Math.max(q.stun, 1.8); q.gassed = 1.8; q.lungeT = 0; q.charging = false;
     if (ball.owner === q) {
       ball.owner = null; q.gkHold = false; q.pickupCD = 1.8;
@@ -1251,7 +1257,7 @@ function aiRestartKick(p) {
   if (r.type === 'free' && dG < 170 && Math.random() < 0.6) { aiShoot(p); return; }
   const m = bestPass(p);
   if (m && (m.role === 'fp' || Math.random() < 0.5)) { passTo(p, m); return; }
-  const tx = ball.x + dir * 110, ty = clamp(ball.y + (CY - ball.y) * 0.5 + rnd(-30, 30), F.y0 + 15, F.y1 - 15);
+  const tx = ball.x + dir * 68, ty = clamp(ball.y + (CY - ball.y) * 0.5 + rnd(-19, 19), F.y0 + 9, F.y1 - 9);
   const dx = tx - ball.x, dy = ty - ball.y, l = Math.hypot(dx, dy) || 1;
   p.fx = dx / l; p.fy = dy / l; kick(p, dx / l * 230, dy / l * 230); SFX.kick();
 }
@@ -1268,7 +1274,7 @@ function aiField(p, dt) {
     let near = null, nd = 1e9;
     for (const q of opps) { if (q.stun > 0) continue; const d = dist(p, q); if (d < nd) { nd = d; near = q; } }
     if (state === 'play') {
-      if (dG < D.shootRange && (dG < 95 || Math.random() < dt * 1.6)) { aiShoot(p); return; }
+      if (dG < D.shootRange && (dG < 58 || Math.random() < dt * 1.6)) { aiShoot(p); return; }
       if (near && nd < 28 && Math.random() < dt * 3.5) { const m = bestPass(p); if (m) { passTo(p, m); return; } }
       if (near && fartHits(p, near) && p.fartCD <= 0 && Math.random() < dt * D.fart) fart(p);
       if (Math.random() < dt * 0.5) { const m = bestPass(p); if (m && m.role === 'fp' && (m.x - p.x) * dir > 30) { passTo(p, m); return; } }
@@ -1276,11 +1282,11 @@ function aiField(p, dt) {
     tx = p.x + dir * 60; ty = p.y + (CY - p.y) * 0.35;
     if (near && nd < 50 && (near.x - p.x) * dir > -5) ty = p.y + (near.y > p.y ? -45 : 45);
   } else if (o && o.team === t) {
-    if (o.role === 'gk') { tx = ogx + dir * (150 + p.idx * 50); ty = CY + (p.idx % 2 ? 55 : -55); }
-    else { tx = o.x + dir * 75; ty = o.y < CY ? CY + 55 : CY - 55; }
+    if (o.role === 'gk') { tx = ogx + dir * (92 + (p.idx % 3) * 31); ty = CY + (p.idx % 2 ? 34 : -34); }
+    else { tx = o.x + dir * (60 + (p.idx % 3) * 22); ty = (o.y < CY ? CY + 45 : CY - 45) + ((p.idx % 3) - 1) * 24; }
   } else if (o) {
     const chaser = nearestOf(fieldOf(t), o.x, o.y);
-    if (o.gkHold) { tx = agx - dir * (PR + 25); ty = CY + (p.idx % 2 ? 45 : -45); }
+    if (o.gkHold) { tx = agx - dir * (PR + 15); ty = CY + (p.idx % 2 ? 27 : -27); }
     else if (p === chaser) {
       const gdx = ogx - o.x, gdy = CY - o.y, gl = Math.hypot(gdx, gdy) || 1, d = dist(p, o);
       const k = Math.min(10, d * 0.3);
@@ -1296,7 +1302,7 @@ function aiField(p, dt) {
         if (d < 32 && (!o || fartHits(p, o)) && p.fartCD <= 0 && Math.random() < dt * D.fart * 0.6) fart(p);
       }
     } else {
-      const mk = opps.find(q => q.role === 'fp' && q !== o);
+      const mks = opps.filter(q => q.role === 'fp' && q !== o), mk = mks[p.idx % (mks.length || 1)];
       if (mk) { tx = mk.x + (ogx - mk.x) * 0.25; ty = mk.y + (CY - mk.y) * 0.25; }
       else { tx = ogx + dir * Math.abs(ball.x - ogx) * 0.5; ty = CY + (ball.y - CY) * 0.5; }
     }
@@ -1304,7 +1310,7 @@ function aiField(p, dt) {
     const px = ball.x + ball.vx * 0.3, py = ball.y + ball.vy * 0.3;
     const chaser = nearestOf(fieldOf(t), px, py);
     if (p === chaser) { tx = px; ty = py; spd = D.speed * 1.05; }
-    else { tx = (ball.x + ogx) / 2 + dir * 20; ty = CY + (CY - ball.y) * 0.4; }
+    else { tx = (ball.x + ogx) / 2 + dir * 20; ty = CY + (CY - ball.y) * 0.4 + ((p.idx % 3) - 1) * 26; }
   }
   tx = clamp(tx, F.x0 + 2, F.x1 - 2); ty = clamp(ty, F.y0 + 2, F.y1 - 2);
   seek(p, tx, ty, spd);
@@ -1312,7 +1318,7 @@ function aiField(p, dt) {
 function gkPlan(p, D) {
   const t = p.team, dir = dirOf(t), gx = ownGX(t), o = ball.owner;
   const bd = Math.abs(ball.x - gx);
-  let tx = gx + dir * (10 + Math.max(0, 250 - bd) * 0.04), ty = CY + clamp((ball.y - CY) * 0.45, -GH + 4, GH - 4);
+  let tx = gx + dir * (10 + Math.max(0, 154 - bd) * 0.04), ty = CY + clamp((ball.y - CY) * 0.45, -GH + 4, GH - 4);
   // 슛 방어(예측)
   if (!o && ball.vx * dir < -60) {
     const lineX = gx + dir * 8, tl = (lineX - ball.x) / ball.vx;
@@ -1328,7 +1334,7 @@ function gkPlan(p, D) {
     if (myd < od * 1.2 || Math.hypot(ball.vx, ball.vy) < 60) return { tx: ball.x, ty: ball.y, spd: D.gkSpeed * 1.3 };
   }
   // 상대가 에어리어 근처에서 드리블 → 각 좁히기
-  if (o && o.team !== t && Math.hypot(o.x - gx, o.y - CY) < PR + 20)
+  if (o && o.team !== t && Math.hypot(o.x - gx, o.y - CY) < PR + 11)
     return { tx: gx + (ball.x - gx) * 0.5, ty: CY + (ball.y - CY) * 0.5, spd: D.gkSpeed * 1.2 };
   return { tx, ty, spd: D.gkSpeed };
 }
@@ -1336,7 +1342,7 @@ function gkDistribute(p) {
   const t = p.team, dir = dirOf(t), m = bestPass(p);
   p.gkHold = false;
   if (m) { passTo(p, m); return; }
-  const ty = clamp(p.y + rnd(-80, 80), F.y0 + 20, F.y1 - 20), tx = p.x + dir * 200;
+  const ty = clamp(p.y + rnd(-50, 50), F.y0 + 12, F.y1 - 12), tx = p.x + dir * 123;
   const dx = tx - ball.x, dy = ty - ball.y, l = Math.hypot(dx, dy) || 1;
   p.fx = dx / l; p.fy = dy / l; kick(p, dx / l * 300, dy / l * 300); SFX.kick();
 }
@@ -1648,7 +1654,7 @@ function buildCrowd(frame) {   // 2배 해상도 관중 (FR-HUD-20)
   const c = mkCanvas(TEX), g = c.getContext('2d');
   g.fillStyle = PAL.crowdBg; g.fillRect(0, 0, c.width, c.height);
   // 계단식 관중석 줄
-  for (let y = 0; y < 88; y += 12) { g.fillStyle = y % 24 ? '#331a66' : '#2a1458'; g.fillRect(0, y, c.width, 12); }
+  for (let y = 0; y < c.height; y += 12) { g.fillStyle = y % 24 ? '#331a66' : '#2a1458'; g.fillRect(0, y, c.width, 12); }
   let s = 12345; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const cols = PAL.crowd, skins = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'], hairs = ['#2b1a0e', '#111', '#6b3f22', '#e8c24a', '#888'];
   const fan = (x, y) => {
@@ -1660,8 +1666,7 @@ function buildCrowd(frame) {   // 2배 해상도 관중 (FR-HUD-20)
     if (up) { g.fillStyle = sk; g.fillRect(x - 1, y - 3 + up, 2, 5); g.fillRect(x + 6, y - 3 + up, 2, 5); }
     else if (j > 0.9) { g.fillStyle = cols[(j * 37 | 0) % cols.length]; g.fillRect(x + 6, y - 4, 2, 8); g.fillRect(x + 8, y - 4, 5, 4); }  // 깃발
   };
-  for (let y = 4, r = 0; y < 80; y += 12, r++) for (let x = (r % 2) * 5; x < c.width; x += 10) fan(x, y);
-  for (let y = 112; y < 700; y += 12) { fan(3, y); fan(14, y); fan(1255, y); fan(1266, y); }
+  for (let y = 4, r = 0; y < c.height; y += 12, r++) for (let x = (r % 2) * 5; x < c.width; x += 10) fan(x, y);
   return c;
 }
 function buildField() {   // 2배 해상도 경기장 텍스처 (FR-HUD-20). 좌표는 월드 단위로 쓰고 g.scale(TEX)
@@ -1670,15 +1675,16 @@ function buildField() {   // 2배 해상도 경기장 텍스처 (FR-HUD-20). 좌
   const L = (x, y, w, h, col) => { g.fillStyle = col || PAL.line; g.fillRect(x, y, w, h); };
   // 광고판 (위아래 그라데이션)
   const ads = PAL.ads;
-  for (let i = 0; i < 8; i++) {
-    const x = 16 + i * 76;
-    for (const [yy, hh, ad] of [[44, 7, ads[i % 4]], [354, 6, ads[(i + 2) % 4]]]) {
+  const AP = { x: F.x0 - 18, y: F.y0 - 14, w: F.x1 - F.x0 + 36, h: F.y1 - F.y0 + 24 }, ADW = AP.w / 5;   // 에이프런: 코트 둘레 여백
+  for (let i = 0; i < 5; i++) {
+    const x = AP.x + i * ADW;
+    for (const [yy, hh, ad] of [[AP.y - 7, 7, ads[i % 4]], [AP.y + AP.h, 6, ads[(i + 2) % 4]]]) {
       const gr = g.createLinearGradient(0, yy, 0, yy + hh); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.18, ad[0]); gr.addColorStop(1, ad[0]);
-      g.fillStyle = gr; g.fillRect(x, yy, 76, hh); L(x + 75.5, yy, 0.5, hh, 'rgba(0,0,0,.4)');
+      g.fillStyle = gr; g.fillRect(x, yy, ADW, hh); L(x + ADW - 0.5, yy, 0.5, hh, 'rgba(0,0,0,.4)');
     }
   }
   // 에이프런 + 코트 그림자
-  L(16, 51, 608, 303, PAL.apron);
+  L(AP.x, AP.y, AP.w, AP.h, PAL.apron);
   L(F.x0 + 3, F.y0 + 3, F.x1 - F.x0, F.y1 - F.y0, 'rgba(0,0,0,.25)');
   // 코트 스트라이프
   for (let x = F.x0, i = 0; x < F.x1; x += 46, i++) L(x, F.y0, Math.min(46, F.x1 - x), F.y1 - F.y0, PAL.court[i % 2]);
@@ -1728,7 +1734,7 @@ function buildField() {   // 2배 해상도 경기장 텍스처 (FR-HUD-20). 좌
     S(() => g.rect(nx + 0.5, CY - GH + 0.5, GD - 1, GH * 2));
     g.strokeStyle = PAL.line;
   }
-  for (const o of [-69, -138, 69, 138]) L(CX + o, F.y1 + 1, 1, 4);
+  for (const o of [-43, -86, 43, 86]) L(CX + o, F.y1 + 1, 1, 4);
   return c;
 }
 let vignetteC = null;
@@ -1858,14 +1864,6 @@ function drawHUD() {
     txt('SUPER', x + 2, gy, 1, full ? (time % 0.4 < 0.2 ? '#fff' : rb) : '#c9b6ff');
     ctx.fillStyle = '#000'; ctx.fillRect(x + 22, gy, 40, 5);
     ctx.fillStyle = full ? rb : '#a06bff'; ctx.fillRect(x + 23, gy + 1, Math.round(38 * t.power), 3);
-    const mine = players.find(q => q.cid === myId && q.cid >= 0 && q.team === t && !demo);
-    if (mine) {
-      const p = mine, ratio = 1 - p.fartCD / FART_CD, gx = x + 70;
-      const ready = ratio >= 1;
-      txt('GAS', gx, gy, 1, ready && (time % 0.6 < 0.3) ? '#cf6' : '#9b8');
-      ctx.fillStyle = '#000'; ctx.fillRect(gx + 14, gy, 32, 5);
-      ctx.fillStyle = ready ? '#9d4' : '#575'; ctx.fillRect(gx + 15, gy + 1, Math.round(30 * ratio), 3);
-    }
   }
 }
 function render() {
@@ -1905,13 +1903,13 @@ function render() {
   ctx.globalAlpha = 1;
   for (const p of players) {   // 토하기 표시 / 방구 맞은 횟수 (FR-ACT-11)
     const x = Math.round(p.x), y = Math.round(p.y);
-    if (p.vomit > 0) txtO('OOEEK~', x, y - 30 - (VOMIT.time - p.vomit) * 4, 1, '#cf6', 'c');
+    if (p.vomit > 0) txtO('OOEEK~', x, y - 38 - (VOMIT.time - p.vomit) * 4, 1, '#cf6', 'c');
     else for (let i = 0; i < p.gasHits; i++) { ctx.fillStyle = '#000'; ctx.fillRect(x + 6, y - 17 + i * 4, 3, 3); ctx.fillStyle = '#9d4'; ctx.fillRect(x + 6.5, y - 16.5 + i * 4, 2, 2); }
   }
   // 사람 선수 표시: 차지 게이지(모두), 내 선수 화살표 (FR-HUD-06)
   for (const p of players) {
     if (p.cid < 0 || demo) continue;
-    const t = p.team, x = Math.round(p.x), y = Math.round(p.y) - 17 * PLAYER_SCALE - 6, me = p.cid === myId;
+    const t = p.team, x = Math.round(p.x), y = Math.round(p.y) - 17 * PLAYER_SCALE - 14, me = p.cid === myId;
     if (p.charging) {
       const k = p.charge / 0.7;
       ctx.fillStyle = '#000'; ctx.fillRect(x - 7, y - 3, 14, 4);
@@ -1921,6 +1919,14 @@ function render() {
       if (sup) txtO('SUPER', x, y - 10, 1, '#fff', 'c', '#a0f');
     } else if (me) txtO('ME', x, y - 6, 1, '#ffd23b', 'c');
     if (me) { ctx.fillStyle = '#ffd23b'; ctx.fillRect(x - 2, y + 1, 5, 1); ctx.fillRect(x - 1, y + 2, 3, 1); ctx.fillRect(x, y + 3, 1, 1); }
+  }
+  // 방구 게이지(GAS): 사람 필드 선수 발밑
+  for (const p of players) {
+    if (p.cid < 0 || demo || p.role === 'gk') continue;
+    const x = Math.round(p.x), y = Math.round(p.y) + 5, ratio = 1 - p.fartCD / FART_CD, ready = ratio >= 1;
+    ctx.globalAlpha = ready ? 0.7 : 1; ctx.fillStyle = '#000'; ctx.fillRect(x - 8, y, 16, 4);
+    ctx.fillStyle = ready ? '#9d4' : '#cf6'; ctx.fillRect(x - 7, y + 1, Math.round(14 * ratio), 2);
+    ctx.globalAlpha = 1;
   }
   // 4초 카운트다운
   if (state === 'restart' && restart.type !== 'kickoff' && restart.type !== 'penalty' && restart.t > 0.4) {
@@ -1993,8 +1999,8 @@ function renderDom() {   // 렌더 전용: 게임 상태는 읽기만 한다
     if (e.textContent !== nm) e.textContent = nm;
     const col = me ? '#ffe600' : p.cid >= 0 ? '#ffffff' : p.team.ui;
     if (e.dataset.c !== col) { e.dataset.c = col; e.style.color = col; e.classList.toggle('me', me); }
-    const sx = (p.x - cam.x) * CAM_ZOOM + W / 2, sy = (p.y - cam.y) * CAM_ZOOM + H / 2 + 7;
-    const vis = sx > -20 && sx < W + 20 && sy > 0 && sy < H - 4;
+    const sx = (p.x - cam.x) * CAM_ZOOM + W / 2, sy = (p.y - 17 * PLAYER_SCALE - 2 - cam.y) * CAM_ZOOM + H / 2;
+    const vis = sx > -20 && sx < W + 20 && sy > 0 && sy < H + 40;
     e.style.display = vis ? '' : 'none';
     if (vis) { e.style.left = (sx / W * 100) + '%'; e.style.top = (sy / H * 100) + '%'; }
   }
@@ -2005,6 +2011,7 @@ function renderDom() {   // 렌더 전용: 게임 상태는 읽기만 한다
   board.classList.toggle('hidden', !show);
   const chatOn = net.role !== 'off' && !demo && ui.lobby.classList.contains('hidden') && ui.room.classList.contains('hidden');
   $('chat').classList.toggle('hidden', !chatOn);
+  $('keys').classList.toggle('hidden', demo || state === 'over' || !ui.lobby.classList.contains('hidden') || !ui.room.classList.contains('hidden') || !ui.login.classList.contains('hidden') || !ui.pause.classList.contains('hidden') || !ui.result.classList.contains('hidden'));
   if (!chatOn && document.activeElement === $('chatIn')) chatClose();
   const nowMs = performance.now();
   for (const e of $('chatLog').children) e.classList.toggle('old', nowMs - e.dataset.at > CHAT.show);
@@ -2107,7 +2114,7 @@ function refreshLobby() {
     <div><b style="color:#5cb8ff">조작 (모두 동일)</b> &nbsp;이동 <kbd>방향키</kbd> 태클 <kbd>A</kbd> 패스 <kbd>S</kbd> 슛 <kbd>D</kbd> 방구 <kbd>Space</kbd> 교체 <kbd>Shift</kbd>${sw}</div>
     <div style="color:#7df9ff">🌐 <b>온라인</b>: 각자 자기 컴퓨터에서 접속해요. 내 선수 머리 위에 <b>ME</b> 화살표, 다른 사람 선수는 흰 이름표 + 🎮(득점판). 같은 팀 사람은 각자 자기 선수를 조작해요.</div>
     <div style="color:#ffe600">★ <b>필살 슛</b>: 스코어보드 아래 <b>SUPER</b> 게이지는 시간이 지나거나 태클로 공을 뺏으면 차요. 가득 차면 슛 키를 끝까지(0.7초 이상) 눌렀다 떼세요. 막는 선수는 넘어지고 골키퍼도 못 잡아요.</div>
-    <div style="color:#bdf47a">💨 <b>방구</b>: 주변 상대를 1.8초 기절시키고 공을 떨어뜨려요. 한 번 쓰면 <b>2초</b> 쿨타임(GAS 게이지). 반칙 아님.</div>
+    <div style="color:#bdf47a">💨 <b>방구</b>: 주변 상대(골키퍼 제외)를 1.8초 기절시키고 공을 떨어뜨려요. 한 번 쓰면 <b>2초</b> 쿨타임(GAS 게이지). 반칙 아님.</div>
     <div>⚽ 슛은 길게 누를수록 강해요 · 방향키를 누른 채 슛/패스하면 그 방향으로 · <kbd>Tab</kbd> 득점판 · <kbd>Enter</kbd> 채팅(온라인) · <kbd>Esc</kbd> 메뉴(혼자 연습은 일시정지) · <kbd>M</kbd> 사운드</div>
     <div class="rules">룰: 터치라인 아웃 → 킥인 · 골라인 아웃 → 골클리어런스/코너킥 · 세트피스는 4초 안에 · 페널티 에어리어 안 반칙 → PK · 팀 누적 파울 6개부터 10m 프리킥 · 공 없이 몸 먼저 태클 = 반칙</div>`;
 }

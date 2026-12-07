@@ -1,6 +1,6 @@
 # RETRO FUTSAL (가칭)
 
-2:2 / 3:3 레트로 픽셀 풋살 게임. `src/index.html` 을 브라우저로 열면 바로 실행됩니다.
+2:2 ~ 6:6(필드 최대 5명) 레트로 픽셀 풋살 게임. `src/index.html` 을 브라우저로 열면 바로 실행됩니다.
 
 **▶ 바로 플레이: https://ynkiseok.github.io/games/retro-futsal/** (GitHub Pages, `ynkiseok/games` 저장소의 `retro-futsal/` 폴더)
 
